@@ -443,6 +443,74 @@
 .game-cover-image{grid-column:2;grid-row:1;width:100%;height:auto;border-radius:16px;display:block}
 .game-cover .game-intro-copy{grid-column:1;grid-row:1}
 @media(max-width:760px){.game-intro{min-height:auto;padding-block:24px 40px}.game-cover{grid-template-columns:1fr;gap:20px}.game-cover-image,.game-cover .game-intro-copy{grid-column:auto;grid-row:auto}.game-cover-image{max-height:32svh;object-fit:contain}}
+
+/* The lake illustration and its contour lines sit at different depths. */
+.game-intro {
+  isolation: isolate;
+  background: radial-gradient(ellipse at 85% 45%, #dbece6, transparent 60%),
+              linear-gradient(155deg, #fffaf4, #f1f6f2);
+}
+.game-intro::before {
+  content: "";
+  position: absolute;
+  inset: -14%;
+  z-index: -1;
+  pointer-events: none;
+  background: repeating-radial-gradient(ellipse at 82% 53%, transparent 0 45px, rgb(49 105 88 / 7%) 46px 47px, transparent 48px 66px);
+  mask-image: linear-gradient(95deg, transparent 18%, black);
+}
+.game-cover { width: 100%; }
+.game-cover-image {
+  box-shadow: 0 20px 52px -20px rgb(21 60 52 / 43%);
+  outline: 1px solid rgb(39 81 72 / 14%);
+}
+.btn-primary::after {
+  content: "";
+  width: .48em;
+  height: .48em;
+  border-top: 2px solid;
+  border-right: 2px solid;
+  transform: rotate(45deg);
+}
+:where(a,button):focus-visible { outline: 3px solid #16758a; outline-offset: 4px; }
+@media (prefers-reduced-motion: no-preference) {
+  .game-intro-copy h1 { animation: lake-arrive .55s ease-out both; }
+  .game-intro-copy .lead { animation: lake-arrive .55s .08s ease-out both; }
+  .btn-primary::after { transition: translate .18s ease-out; }
+  .btn-primary:is(:hover,:focus-visible)::after { translate: 3px 0; }
+  .btn-primary:active { transform: translateY(1px); box-shadow: var(--shadow); }
+  @supports (animation-timeline: view()) {
+    .game-intro { view-timeline-name: --cover; }
+    .game-intro::before, .game-cover-image {
+      animation: lake-drift linear both;
+      animation-timeline: --cover;
+      animation-range: exit 0% exit 100%;
+    }
+    .game-intro::before { --depth: -32px; }
+    .game-cover-image { --depth: 28px; }
+    .lake-visual img {
+      animation: lake-drift linear both;
+      --depth: 10px;
+      animation-timeline: view();
+    }
+    .about-grid > * {
+      animation: lake-arrive linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 65%;
+    }
+    .about-grid > :focus-within { animation: none; }
+  }
+}
+@keyframes lake-drift { to { translate: 0 var(--depth); } }
+@keyframes lake-arrive {
+  from { opacity: .35; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+  .btn-primary:hover, .nav-links .nav-cta:hover { transform: none; }
+}
 </style>
 </head>
 <body>
