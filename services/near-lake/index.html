@@ -435,6 +435,10 @@
 .game-intro-copy .lead { max-width: 690px; margin-bottom: 1rem; }
 .game-terms { margin: 1.5rem 0 1rem; color: var(--text); }
 @media (max-height: 620px) { .game-intro { padding-block: 36px; } }
+.game-terms { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; list-style: none; padding: 0; }
+.game-terms strong { display: inline-block; background: #e5efea; color: #244f43; border-radius: 2rem; padding: .3rem .85rem; }
+.game-observations { padding-bottom: 0; }
+.game-observations h2 { margin-bottom: 1.5rem; }
 </style>
 </head>
 <body>
@@ -458,7 +462,11 @@
     <h1>Бизнес-игра «У озера»</h1>
     <p class="lead"><strong>В понедельник согласовали общие приоритеты. Почему к пятнице каждый отдел снова работает по своему списку?</strong></p>
     <p class="lead">Игра для руководителей и команд, чьи решения влияют друг на друга. За игровым столом вы увидите, где расходятся ваши интересы, а после партии разберёте похожий случай из работы.</p>
-    <p class="game-terms">2–3 часа · 8–40 участников · Стоимость по запросу</p>
+    <ul class="game-terms" aria-label="Условия проведения">
+      <li><strong>2–3 часа</strong></li>
+      <li><strong>8–40 участников</strong></li>
+      <li>Стоимость по запросу</li>
+    </ul>
     <a class="btn btn-primary" href="https://t.me/OpalDen?text=%D0%94%D0%B5%D0%BD%D0%B8%D1%81%2C%20%D0%B4%D0%BE%D0%B1%D1%80%D1%8B%D0%B9%20%D0%B4%D0%B5%D0%BD%D1%8C!%20%D0%9F%D1%80%D0%BE%D1%87%D0%B8%D1%82%D0%B0%D0%BB%20%D0%BF%D1%80%D0%BE%20%D0%B8%D0%B3%D1%80%D1%83%20%C2%AB%D0%A3%20%D0%BE%D0%B7%D0%B5%D1%80%D0%B0%C2%BB.%20%D0%A5%D0%BE%D1%87%D1%83%20%D0%BE%D0%B1%D1%81%D1%83%D0%B4%D0%B8%D1%82%D1%8C%20%D1%81%D0%B8%D1%82%D1%83%D0%B0%D1%86%D0%B8%D1%8E%20%D0%B2%20%D0%BD%D0%B0%D1%88%D0%B5%D0%B9%20%D0%BA%D0%BE%D0%BC%D0%B0%D0%BD%D0%B4%D0%B5.">Обсудить игру</a>
   </div>
 </section>
@@ -466,10 +474,20 @@
   <div class="wrap about-grid">
     <div class="about-text">
       <h2 id="game-rules">Как устроена игра</h2>
-      <p>Вы управляете заводами на берегу озера. У каждого свой план по прибыли. Можно сэкономить на очистке стоков, но тогда в следующих раундах грязная вода обойдётся дороже всем.</p>
-      <p>На совете директора договариваются, как поступить. Потом каждый завод делает ход втайне. В конце раунда вы видите свою прибыль и что стало с озером.</p>
+      <p>У каждого завода своя прибыль, а озеро одно на всех. Завод может сэкономить на очистке стоков. Чем грязнее становится вода, тем дороже производство для каждого.</p>
+      <p>На совете вы договариваетесь с соседями об очистке. Затем каждый завод тайно выбирает свой ход. В конце раунда вы увидите, сколько заработали и в каком состоянии оставили озеро.</p>
     </div>
     <figure class="lake-visual"><img loading="lazy" src="lake-industries.png" width="1536" height="1024" style="width:100%;height:auto;border-radius:12px" alt="Четыре завода на берегах одного озера. Бурый шлейф от стока одного из заводов расходится по воде."><figcaption><strong>Смогут ли все заводы заработать и сохранить озеро?</strong></figcaption></figure>
+  </div>
+</section>
+<section class="sec alt game-observations" aria-labelledby="game-observations-title">
+  <div class="wrap">
+    <h2 id="game-observations-title">Что видно по ходу игры</h2>
+    <div class="cards">
+      <article class="card"><h3>Как принимают решения</h3><p>Кто перед ходом считает прибыль завода? Кто спрашивает, сколько останется у всех через два раунда?</p></article>
+      <article class="card"><h3>Как договариваются</h3><p>Кто предлагает соседям общее правило и уточняет, сможет ли каждый завод его выполнить?</p></article>
+      <article class="card"><h3>Как поступают после совета</h3><p>Что делает команда, когда обещала очистить воду, а теперь видит, сколько заработает на сбросе?</p></article>
+    </div>
   </div>
 </section>
 <section class="sec alt"><div class="wrap about-grid"><div class="about-text">
