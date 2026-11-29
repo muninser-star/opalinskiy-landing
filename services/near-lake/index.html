@@ -444,7 +444,7 @@
 .game-cover .game-intro-copy{grid-column:1;grid-row:1}
 @media(max-width:760px){.game-intro{min-height:auto;padding-block:24px 40px}.game-cover{grid-template-columns:1fr;gap:20px}.game-cover-image,.game-cover .game-intro-copy{grid-column:auto;grid-row:auto}.game-cover-image{max-height:32svh;object-fit:contain}}
 
-/* The lake illustration and its contour lines sit at different depths. */
+/* Lake cover and panel transitions */
 .game-intro {
   isolation: isolate;
   background: radial-gradient(ellipse at 85% 45%, #dbece6, transparent 60%),
@@ -479,29 +479,26 @@
   .btn-primary::after { transition: translate .18s ease-out; }
   .btn-primary:is(:hover,:focus-visible)::after { translate: 3px 0; }
   .btn-primary:active { transform: translateY(1px); box-shadow: var(--shadow); }
-  @supports (animation-timeline: view()) {
-    .game-intro { view-timeline-name: --cover; }
-    .game-intro::before, .game-cover-image {
-      animation: lake-drift linear both;
-      animation-timeline: --cover;
-      animation-range: exit 0% exit 100%;
-    }
-    .game-intro::before { --depth: -32px; }
-    .game-cover-image { --depth: 28px; }
-    .lake-visual img {
-      animation: lake-drift linear both;
-      --depth: 10px;
-      animation-timeline: view();
-    }
-    .about-grid > * {
-      animation: lake-arrive linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 65%;
-    }
-    .about-grid > :focus-within { animation: none; }
+  main {
+    isolation: isolate;
   }
+  main > section {
+    position: sticky;
+    top: min(var(--header-height, 69px), calc(100dvh - var(--panel-height, 100dvh)));
+    min-height: calc(100svh - var(--header-height, 69px));
+    display: grid;
+    align-content: center;
+  }
+  main > section > .wrap { width: 100%; }
+  main > .sec {
+    background-color: var(--bg);
+    box-shadow: 0 -10px 32px -20px rgb(20 46 39 / 30%);
+  }
+  main > .sec.alt { background-color: var(--bg-alt); }
+  /* Paint later panels above earlier ones, including when scrolling back. */
+  main > section:nth-child(2) { z-index: 1; }
+  main > section:nth-child(3) { z-index: 2; }
 }
-@keyframes lake-drift { to { translate: 0 var(--depth); } }
 @keyframes lake-arrive {
   from { opacity: .35; transform: translateY(14px); }
   to { opacity: 1; transform: translateY(0); }
@@ -586,4 +583,22 @@ menuButton.addEventListener('click', () => {
   const open = navigation.classList.toggle('open');
   menuButton.setAttribute('aria-expanded', String(open));
 });
+
+// A tall panel scrolls to its bottom before the next panel covers it.
+const header = document.querySelector('header');
+const panels = document.querySelectorAll('main > section');
+if ('ResizeObserver' in window) {
+  const panelSizes = new ResizeObserver(entries => {
+    for (const { target } of entries) {
+      const height = Math.ceil(target.getBoundingClientRect().height) + 'px';
+      if (target === header) {
+        document.documentElement.style.setProperty('--header-height', height);
+      } else {
+        target.style.setProperty('--panel-height', height);
+      }
+    }
+  });
+  panelSizes.observe(header);
+  panels.forEach(panel => panelSizes.observe(panel));
+}
 </script></body></html>
