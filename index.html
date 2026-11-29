@@ -138,11 +138,15 @@
   /* ---------- Logo strip ---------- */
   .logos{padding:34px 0 6px}
   .logos .label{text-align:center;color:var(--muted-2);font-size:13px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;margin-bottom:24px}
-  .logos-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:64px}
-  .logos-row img{height:48px;width:auto;object-fit:contain;filter:grayscale(1);opacity:.66;transition:.2s}
-  .logos-row img:hover{filter:grayscale(0);opacity:1}
-  .logos-row .word{font-weight:800;font-size:32px;color:var(--muted-2);opacity:.72;letter-spacing:-.5px}
-  @media(max-width:760px){.logos-row{gap:36px 40px}.logos-row img{height:38px}.logos-row .word{font-size:26px}}
+  .logos-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;justify-items:center;gap:24px}
+  .logos-row img{display:block;width:100%;max-width:260px;height:100px;object-fit:contain}
+  @media(max-width:900px){
+    .logos-row{grid-template-columns:repeat(2,minmax(0,1fr));max-width:640px;margin:auto;gap:16px 24px}
+  }
+  @media(max-width:520px){
+    .logos-row{grid-template-columns:minmax(0,1fr);gap:8px}
+    .logos-row img{max-width:244px;height:84px}
+  }
 
   /* ---------- Section header ---------- */
   .sec{padding:88px 0}
@@ -488,7 +492,7 @@ try { ym(113585396, 'init', { clickmap: true, trackLinks: true, accurateTrackBou
   </div>
 
   <!-- logos -->
-  <div class="wrap logos reveal">
+  <div id="companies" class="wrap logos reveal">
     <div class="label">Работал с командами в компаниях</div>
     <div class="logos-row">
       <img src="logos/gazprombank-logo-BXinpRR6.webp" alt="Газпромбанк">
