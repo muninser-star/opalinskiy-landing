@@ -1,0 +1,2116 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Каскадирование OKR — план / факт (демо)</title>
+<style>
+  :root{
+    --bg:#f4f6f9; --card:#ffffff; --ink:#1c2430; --muted:#6b7785;
+    --line:#e4e8ee; --accent:#2f5fed;
+    --green:#1f9d6b; --green-bg:#e7f6ef;
+    --amber:#c98a16; --amber-bg:#fdf3e0;
+    --red:#d23b3b; --red-bg:#fbe9e9;
+    --plan:#b9c2d0; --fact:#2f5fed; --forecast:#7c5cff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-size:14px;line-height:1.4}
+  .wrap{max-width:1280px;margin:0 auto;padding:22px 20px 60px}
+  h1{font-size:22px;margin:0 0 2px}
+  h2{font-size:15px;margin:26px 0 10px;color:var(--ink)}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:14px}
+
+  #datestamp{display:flex;align-items:center;gap:11px;font-weight:800;font-size:18px;letter-spacing:.01em;
+    padding:11px 16px;border-radius:10px;margin-bottom:14px}
+  #datestamp.snap{background:#fff4d6;color:#7a560a;border:2px solid #e7c057}
+  #datestamp.live{background:var(--green-bg);color:#0c6b46;border:2px solid #8fd3b6}
+  #datestamp .dot{width:12px;height:12px;border-radius:50%;background:currentColor;flex:0 0 auto}
+  #datestamp small{font-weight:600;font-size:12px;opacity:.85;letter-spacing:0}
+  .banner{border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:16px;display:none}
+  .banner.warn{background:var(--amber-bg);color:#7a560a;display:block}
+  .banner.ok{background:var(--green-bg);color:#0c6b46;display:block}
+
+  .controls{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-end;margin-bottom:18px}
+  .ctl label{display:block;color:var(--muted);font-size:11px;margin-bottom:5px;text-transform:uppercase;letter-spacing:.03em}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{border:1px solid var(--line);background:var(--card);color:var(--ink);
+    padding:6px 12px;border-radius:20px;cursor:pointer;font-size:13px;white-space:nowrap;transition:.12s}
+  .chip:hover{border-color:var(--accent)}
+  .chip.active{background:var(--accent);border-color:var(--accent);color:#fff}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .seg button{border:0;background:var(--card);padding:7px 16px;cursor:pointer;font-size:13px;color:var(--ink)}
+  .seg button.active{background:var(--accent);color:#fff}
+
+  .summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:6px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;cursor:pointer;transition:.12s;border-width:2px}
+  .stat:hover{border-color:var(--accent)}
+  .stat.sel{border-color:var(--accent);box-shadow:0 0 0 2px rgba(47,95,237,.12)}
+  .stat .n{font-size:26px;font-weight:700}
+  .stat .l{color:var(--muted);font-size:12px;margin-top:2px}
+  .stat.green .n{color:var(--green)} .stat.amber .n{color:var(--amber)} .stat.red .n{color:var(--red)}
+
+  .insights{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:16px 0 4px}
+  .insights h3{margin:0 0 8px;font-size:14px}
+  .insights ul{margin:0;padding-left:18px}
+  .insights li{margin:4px 0;font-size:13px}
+  .insights .pos{color:var(--green)} .insights .neg{color:var(--red)} .insights .mid{color:var(--amber)}
+
+  .legend{display:flex;gap:16px;color:var(--muted);font-size:12px;margin:12px 0}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:middle}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(370px,1fr));gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;border-left:4px solid var(--line)}
+  .card.s-green{border-left-color:var(--green)}
+  .card.s-amber{border-left-color:var(--amber)}
+  .card.s-red{border-left-color:var(--red)}
+  .card.s-none{border-left-color:var(--line)}
+  .card .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .mname{font-weight:600;font-size:15px}
+  .mmeta{color:var(--muted);font-size:12px;margin-top:3px}
+  .src{font-size:10px;border-radius:5px;padding:1px 6px;margin-left:6px;vertical-align:middle}
+  .src.live{background:var(--green-bg);color:#0c6b46}
+  .src.sheet{background:#eef1f6;color:#43506a}
+  .owner{display:inline-block;background:#eef1f6;color:#43506a;border-radius:6px;padding:2px 8px;font-size:11px;margin-top:6px}
+  .pct{font-size:20px;font-weight:700;padding:4px 10px;border-radius:8px;white-space:nowrap}
+  .pct.green{color:var(--green);background:var(--green-bg)}
+  .pct.amber{color:var(--amber);background:var(--amber-bg)}
+  .pct.red{color:var(--red);background:var(--red-bg)}
+  .pct.none{color:var(--muted);background:#f0f2f5;font-size:13px;font-weight:600}
+  .pf{display:flex;gap:18px;margin:12px 0 6px}
+  .pf .k{color:var(--muted);font-size:11px;display:block}
+  .pf .v{font-size:17px;font-weight:600}
+  .pf .v.fact{color:var(--fact)}
+  .pf .v.fc{color:var(--forecast)}
+  .srcline{font-size:11px;color:var(--muted);margin:-2px 0 4px}
+  .srcline b{color:#43506a;font-weight:600}
+  .year{margin-top:8px}
+  .year .yk{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;margin-bottom:3px}
+  .bar{height:7px;background:#eef1f5;border-radius:5px;overflow:hidden}
+  .bar > i{display:block;height:100%;background:var(--accent);border-radius:5px}
+  .trend{margin-top:14px;border-top:1px dashed var(--line);padding-top:10px}
+  .trend rect:hover{filter:brightness(.85)}
+  .trend rect,.trend circle{cursor:default}
+  .flag{margin-top:10px;font-size:11px;color:var(--amber);background:var(--amber-bg);border-radius:6px;padding:5px 8px}
+  .stale{margin:2px 0 6px;font-size:11px;color:#7a560a;background:var(--amber-bg);border-radius:6px;padding:4px 8px;display:inline-block}
+  .pf .k b{font-size:9px;background:#eef1f6;color:#43506a;border-radius:4px;padding:0 4px;font-weight:600}
+
+  /* ---- панель задач под показателем ---- */
+  .card{cursor:pointer}
+  .card.krsel{box-shadow:0 0 0 2px rgba(47,95,237,.16);border-color:var(--accent)}
+  .card .krhint{margin-top:10px;font-size:11px;color:var(--muted)}
+  .card.krsel .krhint{color:var(--accent);font-weight:600}
+
+  .tasks{background:var(--card);border:1px solid var(--line);border-radius:12px;
+    padding:16px 18px;margin:18px 0 4px;scroll-margin-top:14px}
+  .tasks.hidden{display:none}
+  .tasks .th{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  .tasks h3{margin:0;font-size:15px}
+  .tasks .tsub{color:var(--muted);font-size:12px;margin-top:3px}
+  .tasks .effsum{margin-top:8px;font-size:14px;color:var(--ink)}
+  .tasks .effsum b{font-size:17px;font-weight:700;color:var(--accent)}
+  .tasks .effsum .note{color:var(--muted);font-size:12px;margin-left:8px}
+  .tasks .tctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .tasks .close{border:0;background:none;color:var(--muted);font-size:20px;cursor:pointer;line-height:1;padding:0 4px}
+  .tasks .close:hover{color:var(--ink)}
+  .tstate{color:var(--muted);font-size:13px;padding:14px 2px}
+  .tstate.err{color:#7a560a;background:var(--amber-bg);border-radius:8px;padding:12px 14px}
+  .tstate code{background:#fff;border:1px solid var(--line);border-radius:5px;padding:1px 6px;
+    font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+
+  .scrollx{overflow-x:auto;margin-top:12px}
+  table.tt{width:100%;border-collapse:collapse;font-size:13px;min-width:940px}
+  table.tt th{text-align:left;padding:8px 10px;border-bottom:2px solid var(--line);
+    color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.03em;
+    font-weight:600;white-space:nowrap;cursor:pointer;user-select:none}
+  table.tt th:hover{color:var(--accent)}
+  table.tt th .ar{color:var(--accent);font-size:10px}
+  table.tt td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  table.tt tr:hover td{background:#fafbfd}
+  table.tt td.nm{min-width:280px;max-width:420px}
+  table.tt a.jk{color:var(--accent);text-decoration:none;font-weight:600;white-space:nowrap}
+  table.tt a.jk:hover{text-decoration:underline}
+  .pill{display:inline-block;border-radius:6px;padding:2px 8px;font-size:11px;white-space:nowrap}
+  .pill.st{background:#eef1f6;color:#43506a}
+  .pill.st.done{background:var(--green-bg);color:#0c6b46}
+  .pill.st.prog{background:#e8effd;color:#274bb5}
+  .pill.lb{background:#f2effb;color:#5a44a8;margin:0 3px 3px 0}
+  .pill.pr{background:#f0f2f5;color:#43506a}
+  .pill.pr.hi{background:var(--red-bg);color:var(--red)}
+  .dt.over{color:var(--red);font-weight:600}
+  .dt.soon{color:var(--amber);font-weight:600}
+  .dt.none{color:var(--muted)}
+  .eff{font-weight:600;white-space:nowrap}
+  .unmapped{margin-top:14px;border-top:1px dashed var(--line);padding-top:10px;font-size:12px;color:var(--muted)}
+  .unmapped b{color:var(--amber)}
+
+  .tabwrap{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px;min-height:520px}
+  tableau-viz{width:100%}
+  details.dbg{margin-top:18px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+  details.dbg summary{cursor:pointer;color:var(--muted);font-size:13px}
+  details.dbg pre{font-size:11px;background:#f6f8fa;padding:10px;border-radius:6px;overflow:auto;max-height:300px}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 14px;cursor:pointer;font-size:13px;color:var(--ink)}
+  .btn:hover{border-color:var(--accent)}
+  .btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .modal-bg{position:fixed;inset:0;background:rgba(20,28,40,.45);display:none;align-items:flex-start;justify-content:center;z-index:300;padding:40px 16px;overflow:auto}
+  .modal-bg.show{display:flex}
+  .modal{background:#fff;border-radius:14px;max-width:660px;width:100%;padding:18px 20px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+  .modal h3{margin:0 0 4px;font-size:16px}
+  .modal .hint{color:var(--muted);font-size:12px;margin-bottom:10px}
+  .modal textarea{width:100%;height:360px;border:1px solid var(--line);border-radius:8px;padding:12px;
+    font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical;color:var(--ink)}
+  .modal .row{display:flex;gap:8px;margin-top:12px;justify-content:flex-end}
+  #tip{position:fixed;z-index:9999;background:#1c2430;color:#fff;font-size:12px;line-height:1.35;
+    padding:6px 10px;border-radius:7px;pointer-events:none;opacity:0;max-width:280px;
+    box-shadow:0 6px 18px rgba(0,0,0,.22);transition:opacity .04s}
+  #tip.show{opacity:1}
+  .foot{color:var(--muted);font-size:12px;margin-top:28px;border-top:1px solid var(--line);padding-top:14px;line-height:1.6}
+  .foot b{color:var(--ink)}
+  @media(max-width:720px){.summary{grid-template-columns:repeat(2,1fr)}}
+  .hsec{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:18px 0 4px}
+  .hhead{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start}
+  .htitle{margin:0 0 3px;font-size:16px}
+  .hsec .sub{margin-bottom:8px}
+  .steps{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:2px 0 10px}
+  .steps b{background:#eef1f6;color:#43506a;border-radius:6px;padding:2px 8px;font-weight:600}
+  .pg{border:1px solid var(--line);border-radius:12px;margin-top:12px;overflow:hidden}
+  .pgh{display:grid;grid-template-columns:64px 1fr 240px;gap:12px;align-items:center;padding:12px 14px;background:#f7f9fc}
+  .gid{font-weight:800;font-size:18px}
+  .gname{font-weight:700;font-size:14px}
+  .gmeta{color:var(--muted);font-size:12px;margin-top:2px}
+  .gh b{font-size:18px} .gh span{color:var(--muted);font-size:12px;margin-left:6px}
+  .hbar{height:7px;background:#eef1f5;border-radius:5px;overflow:hidden;margin-top:5px}
+  .hbar > i{display:block;height:100%;border-radius:5px;background:var(--accent)}
+  .pkr{display:grid;grid-template-columns:16px 78px 1fr 92px 120px 200px;gap:10px;align-items:center;
+    padding:9px 14px;border-top:1px solid var(--line);cursor:pointer}
+  .pkr:hover{background:#fafbfd}
+  .pkr .car{color:var(--muted);font-size:11px}
+  .pkr .kid{font-weight:700;color:#43506a;font-size:12px}
+  .pkr .kn{font-weight:600}
+  .pkr .ko{color:var(--muted);font-size:11px}
+  .pkr .kc{font-size:12px;color:var(--muted)}
+  .pkr .kh b{font-size:15px}
+  .pkr.none .kh b,.pkr.none .kc{color:var(--red)}
+  .pkr.idle .kh b{color:var(--amber)}
+  .pct.sm{font-size:12px;padding:2px 8px;display:inline-block;text-align:center}
+  .pep{padding:4px 14px 12px 40px;background:#fcfdfe;border-top:1px dashed var(--line)}
+  .pep table.tt{min-width:820px}
+  .pep .more{color:var(--muted);font-size:12px;margin-top:6px}
+  .pg-rest .pgh{background:#f4f5f7}
+  .eff-row{display:grid;grid-template-columns:180px 1fr 230px;gap:12px;align-items:center;margin:7px 0;cursor:pointer;
+    border-radius:8px;padding:3px 4px}
+  .eff-row:hover{background:#f7f9fc}
+  .eff-row.sel{background:#eef3ff}
+  .eff-row.port{cursor:default;font-weight:700;border-bottom:1px dashed var(--line);padding-bottom:10px;margin-bottom:10px}
+  .eff-row .tn{font-size:13px}
+  .stack{display:flex;height:24px;border-radius:6px;overflow:hidden;background:#eef1f5}
+  .stack span{display:block;height:100%;font-size:10px;color:#fff;text-align:center;line-height:24px;
+    overflow:hidden;white-space:nowrap;font-weight:600}
+  .stack span.loose{background:repeating-linear-gradient(45deg,#dfe3ea,#dfe3ea 4px,#eef1f5 4px,#eef1f5 8px);color:#5d6878}
+  .eff-row .ef{font-size:12px;color:var(--muted);line-height:1.35}
+  .eff-row .ef b{color:var(--ink);font-size:13px}
+  .legend2{display:flex;flex-wrap:wrap;gap:14px;color:var(--muted);font-size:12px;margin:6px 0 10px}
+  .legend2 i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}
+  .gaps{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin-top:8px}
+  .gap{border:1px solid var(--line);border-left:4px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px}
+  .gap.red{border-left-color:var(--red)} .gap.amber{border-left-color:var(--amber)}
+  .gap .gk{font-weight:700} .gap .gw{color:var(--muted);font-size:12px;margin-top:3px}
+  .gap.red .gw{color:var(--red)}
+  .hnote{font-size:12px;color:#7a560a;background:var(--amber-bg);border-radius:8px;padding:8px 12px;margin-top:10px}
+  @media(max-width:900px){.pkr{grid-template-columns:16px 70px 1fr 110px}.pkr .kc,.pkr .kh .hbar{display:none}
+    .pgh{grid-template-columns:50px 1fr}.pgh .gh{grid-column:1/-1}.eff-row{grid-template-columns:1fr}}
+  @media(max-width:720px){.summary{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Каскадирование OKR — план / факт</h1>
+  <div class="sub"><a href="#pyrSec">Пирамида целей</a> · <a href="#effSec">Усилия команд</a> · <a href="#gapSec">Цели без задач</a><br><b>Демо цифрового медиапортала.</b> Раскройте ключевой результат, чтобы увидеть инициативы и часы. Ниже можно выбрать команду и сравнить план с фактом. Все задачи, имена и значения вымышлены.</div>
+
+  <div id="datestamp" class="snap"></div>
+  <div id="banner" class="banner"></div>
+
+  <section class="hsec" id="pyrSec">
+    <div class="hhead">
+      <div>
+        <h3 class="htitle">Пирамида: цель → инициатива → часы</h3>
+        <div class="sub" id="pyrSub"></div>
+      </div>
+      <div class="ctl">
+        <label>Период по часам (для всех трёх блоков)</label>
+        <div class="seg" id="hPeriod"></div>
+      </div>
+    </div>
+    <div class="steps"><b>Цель (OKR)</b>→<b>KR — метрика и % плана</b>→<b>Эпик-инициатива, которая двигает метрику</b>→<b>Часы из ворклогов Jira</b></div>
+    <div id="pyr"></div>
+  </section>
+
+  <section class="hsec" id="effSec">
+    <h3 class="htitle">Распределение усилий команд по целям</h3>
+    <div class="sub">Каждая полоса — 100% часов команды за выбранный период. Клик по команде — пирамида выше покажет только её эпики.</div>
+    <div class="legend2" id="effLegend"></div>
+    <div id="eff"></div>
+  </section>
+
+  <section class="hsec" id="gapSec">
+    <h3 class="htitle">Цели без задач</h3>
+    <div class="sub">KR из карты OKR 2026, под которые в Jira нет ни одного эпика или эпики есть, но за период на них не списано ни часа.</div>
+    <div id="gaps"></div>
+  </section>
+
+  <div class="controls">
+    <div class="ctl">
+      <label>Срез (project_name)</label>
+      <div id="projFilter" class="chips"></div>
+    </div>
+    <div class="ctl">
+      <label>Группировка</label>
+      <div class="seg" id="period">
+        <button data-p="month" class="active" data-tip="Помесячно, Янв–Июл">Месяц</button>
+        <button data-p="quarter" data-tip="По кварталам. Для уровневых метрик (MAU, Sticky, Глубина, TimeSpent) берётся последний месяц квартала">Квартал</button>
+      </div>
+    </div>
+    <div class="ctl">
+      <label>Владелец метрики</label>
+      <div id="ownerFilter" class="chips"></div>
+    </div>
+    <div class="ctl">
+      <label>Рассылка</label>
+      <button id="genMail" class="btn primary" data-tip="Собрать текст статуса OKR для команды продактов из текущего среза и периода">📨 Сформировать для продактов</button>
+    </div>
+  </div>
+
+  <div class="summary" id="summary"></div>
+
+  <div class="insights" id="insights"></div>
+
+  <div class="legend">
+    <span><i style="background:var(--plan)"></i>План</span>
+    <span><i style="background:var(--fact)"></i>Факт</span>
+    <span><i style="background:var(--green)"></i>≥100%</span>
+    <span><i style="background:var(--amber)"></i>95–99%</span>
+    <span><i style="background:var(--red)"></i>&lt;95%</span>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <div class="tasks hidden" id="tasks">
+    <div class="th">
+      <div>
+        <h3 id="tTitle">Задачи под показателем</h3>
+        <div class="tsub" id="tSub"></div>
+      </div>
+      <div class="tctl">
+        <div class="seg" id="tScope">
+          <button data-s="month" class="active" data-tip="Эпики, у которых плановая дата или Due date попадают в ближайшие 30 дней, плюс уже просроченные">Завершатся в течение месяца</button>
+          <button data-s="all" data-tip="Все эпики, привязанные к этому показателю">Все</button>
+        </div>
+        <button class="btn" id="tReload" style="display:none" data-tip="Перечитать Jira вживую. Работает, только если открыто окно парсера (Запустить Jira.command). Обычный путь — прогнать выгрузка задач и обновить страницу">↻ Обновить</button>
+        <button class="close" id="tClose" data-tip="Закрыть список">×</button>
+      </div>
+    </div>
+    <div id="tBody"></div>
+  </div>
+
+
+
+  <div class="foot">
+    <b>Это демонстрация.</b> Все команды, люди, задачи и цифры вымышлены. Совпадения с реальными организациями случайны.<br>
+    <b>Что показывает дашборд:</b> план и факт по каждому ключевому результату, процент выполнения, динамику по месяцам и кварталам.<br>
+    <b>Клик по карточке метрики</b> раскрывает задачи, которые на неё влияют: связь идёт по полю задачи «ключевая метрика», а не по принадлежности команде. Переключатель показывает либо всё, либо то, что должно завершиться в течение месяца.<br>
+    <b>Зачем так:</b> метрику двигают задачи из разных команд, и владелец метрики отвечает за цифру целиком — а не за свой кусок бэклога. Дашборд честно показывает, где связь не заполнена: внизу списка видно, сколько задач вообще не привязано ни к одной метрике.<br>
+    <b>Эффект</b> — ожидаемый вклад задачи в метрику. Для метрик в миллионах пересчитывается в миллионы, чтобы сравниваться с планом.
+  </div>
+</div>
+
+<div id="mailModal" class="modal-bg">
+  <div class="modal">
+    <h3>📨 Рассылка для команды продактов</h3>
+    <div class="hint">Готовый текст в телеграм-стиле из текущего среза и периода. Отредактируй при желании и скопируй.</div>
+    <textarea id="mailText" spellcheck="false"></textarea>
+    <div class="row">
+      <button class="btn" id="mailClose">Закрыть</button>
+      <button class="btn primary" id="mailCopy">Скопировать</button>
+    </div>
+  </div>
+</div>
+<div id="tip"></div>
+
+
+<script>
+window.OKR_TASKS_DATA = {
+ "base": "https://jira.holonet.far",
+ "scope": "all",
+ "fields": {
+  "metric": "customfield_10501 · «Ключевая метрика»",
+  "effect": "customfield_10777 · «Эффект»",
+  "epic_type": "customfield_10201 · «Тип эпика»",
+  "plan_end": "customfield_10012 · «Planned End»"
+ },
+ "metrics_found": [
+  "CSI голокрона",
+  "CTR торговых блоков",
+  "MAU Голонета",
+  "MAU дроид-сценариев",
+  "Sticky Factor (DAU/MAU)",
+  "TimeSpent",
+  "Выручка Гильдии",
+  "Глубина сеанса",
+  "Доля авторизованных",
+  "Работоспособность сервиса",
+  "Скорость разработки",
+  "Тексты дроид-редакции",
+  "Экономия времени сотрудников"
+ ],
+ "rows": [
+  {
+   "key": "HYPER-204",
+   "summary": "Сократить прыжок до 3 парсеков",
+   "project": "HYPER",
+   "epic_type": "Бизнес эпик",
+   "priority": "Critical",
+   "plan_end": "2026-08-21",
+   "duedate": "2026-08-21",
+   "effect": "900000",
+   "status": "In Progress",
+   "done": false,
+   "labels": [
+    "26Q3",
+    "key_initiative"
+   ],
+   "metric": "MAU Голонета"
+  },
+  {
+   "key": "HYPER-266",
+   "summary": "Навигационные карты на новом кластере",
+   "project": "HYPER",
+   "epic_type": "Технический",
+   "priority": "High",
+   "plan_end": "2026-09-12",
+   "duedate": "",
+   "effect": "450000",
+   "status": "Analyse",
+   "done": false,
+   "labels": [
+    "26Q3"
+   ],
+   "metric": "MAU Голонета"
+  },
+  {
+   "key": "FLEET-88",
+   "summary": "Витрина трофеев Альянса на главной",
+   "project": "FLEET",
+   "epic_type": "Бизнес эпик",
+   "priority": "Medium",
+   "plan_end": "2026-08-07",
+   "duedate": "2026-08-07",
+   "effect": "300000",
+   "status": "In Progress",
+   "done": false,
+   "labels": [
+    "key_initiative"
+   ],
+   "metric": "MAU Голонета"
+  },
+  {
+   "key": "HOLO-31",
+   "summary": "Голокарта галактики: редизайн",
+   "project": "HOLO",
+   "epic_type": "Бизнес эпик",
+   "priority": "Medium",
+   "plan_end": "2026-08-26",
+   "duedate": "",
+   "effect": "1 200 000",
+   "status": "Ready for Dev",
+   "done": false,
+   "labels": [
+    "26Q3"
+   ],
+   "metric": "MAU Голонета"
+  },
+  {
+   "key": "MOS-12",
+   "summary": "Сканер контрабанды в порту Мос-Эспа",
+   "project": "MOS",
+   "epic_type": "Технический",
+   "priority": "Low",
+   "plan_end": "",
+   "duedate": "",
+   "effect": "",
+   "status": "Open",
+   "done": false,
+   "labels": [],
+   "metric": "MAU Голонета"
+  },
+  {
+   "key": "TATU-140",
+   "summary": "Единый вход в Храм джедаев (SSO для падаванов)",
+   "project": "TATU",
+   "epic_type": "Бизнес эпик",
+   "priority": "Critical",
+   "plan_end": "2026-08-14",
+   "duedate": "2026-08-12",
+   "effect": "3,1",
+   "status": "In Progress",
+   "done": false,
+   "labels": [
+    "26Q3",
+    "key_initiative"
+   ],
+   "metric": "Доля авторизованных"
+  },
+  {
+   "key": "TATU-155",
+   "summary": "Сократить разлогины пилотов",
+   "project": "TATU",
+   "epic_type": "Технический",
+   "priority": "High",
+   "plan_end": "2026-08-03",
+   "duedate": "",
+   "effect": "1,2",
+   "status": "In Progress",
+   "done": false,
+   "labels": [
+    "26Q3"
+   ],
+   "metric": "Доля авторизованных"
+  },
+  {
+   "key": "TATU-161",
+   "summary": "Кабинет пилота X-wing на датападе",
+   "project": "TATU",
+   "epic_type": "Бизнес эпик",
+   "priority": "Medium",
+   "plan_end": "2026-09-20",
+   "duedate": "",
+   "effect": "0,8",
+   "status": "Open",
+   "done": false,
+   "labels": [],
+   "metric": "Доля авторизованных"
+  },
+  {
+   "key": "DROID-77",
+   "summary": "Астромех-собеседник на главной",
+   "project": "DROID",
+   "epic_type": "Бизнес эпик",
+   "priority": "Critical",
+   "plan_end": "2026-08-19",
+   "duedate": "2026-08-19",
+   "effect": "700000",
+   "status": "In Progress",
+   "done": false,
+   "labels": [
+    "26Q3",
+    "key_initiative"
+   ],
+   "metric": "MAU дроид-сценариев"
+  },
+  {
+   "key": "HOLO-45",
+   "summary": "Интерфейс мульти-дроида",
+   "project": "HOLO",
+   "epic_type": "Бизнес эпик",
+   "priority": "Medium",
+   "plan_end": "2026-09-05",
+   "duedate": "",
+   "effect": "250000",
+   "status": "Ready for Dev",
+   "done": false,
+   "labels": [
+    "26Q3"
+   ],
+   "metric": "MAU дроид-сценариев"
+  },
+  {
+   "key": "DROID-91",
+   "summary": "Протокол перевода C-3PO: +2 млн языков",
+   "project": "DROID",
+   "epic_type": "Бизнес эпик",
+   "priority": "High",
+   "plan_end": "2026-08-29",
+   "duedate": "",
+   "effect": "180000",
+   "status": "In Progress",
+   "done": false,
+   "labels": [],
+   "metric": "MAU дроид-сценариев"
+  },
+  {
+   "key": "DROID-103",
+   "summary": "Дроид-редакция: конвейер хроник Ордена",
+   "project": "DROID",
+   "epic_type": "Бизнес эпик",
+   "priority": "High",
+   "plan_end": "2026-08-25",
+   "duedate": "2026-08-25",
+   "effect": "1500",
+   "status": "In Progress",
+   "done": false,
+   "labels": [
+    "26Q3",
+    "key_initiative"
+   ],
+   "metric": "Тексты дроид-редакции"
+  },
+  {
+   "key": "DROID-118",
+   "summary": "Экономия времени сотрудников архива",
+   "project": "DROID",
+   "epic_type": "Технический",
+   "priority": "Medium",
+   "plan_end": "2026-09-15",
+   "duedate": "",
+   "effect": "800",
+   "status": "Analyse",
+   "done": false,
+   "labels": [
+    "26Q3"
+   ],
+   "metric": "Экономия времени сотрудников"
+  },
+  {
+   "key": "CANT-58",
+   "summary": "Кантина Мос-Айсли: онлайн-бронь столиков",
+   "project": "CANT",
+   "epic_type": "Бизнес эпик",
+   "priority": "High",
+   "plan_end": "2026-08-11",
+   "duedate": "2026-08-09",
+   "effect": "0,25",
+   "status": "Acceptance",
+   "done": false,
+   "labels": [
+    "26Q3",
+    "key_initiative"
+   ],
+   "metric": "TimeSpent"
+  },
+  {
+   "key": "CANT-64",
+   "summary": "Единая медиатека Хроник Ордена",
+   "project": "CANT",
+   "epic_type": "Бизнес эпик",
+   "priority": "Medium",
+   "plan_end": "2026-09-08",
+   "duedate": "",
+   "effect": "0,3",
+   "status": "Open",
+   "done": false,
+   "labels": [],
+   "metric": "TimeSpent"
+  },
+  {
+   "key": "JAWA-19",
+   "summary": "Предыстория сюжета в ленте",
+   "project": "JAWA",
+   "epic_type": "Бизнес эпик",
+   "priority": "Medium",
+   "plan_end": "2026-08-18",
+   "duedate": "",
+   "effect": "0,2",
+   "status": "In Progress",
+   "done": false,
+   "labels": [
+    "26Q3"
+   ],
+   "metric": "Глубина сеанса"
+  },
+  {
+   "key": "CANT-71",
+   "summary": "Перелинковка вертикалей Голонета",
+   "project": "CANT",
+   "epic_type": "Технический",
+   "priority": "Low",
+   "plan_end": "",
+   "duedate": "",
+   "effect": "",
+   "status": "Open",
+   "done": false,
+   "labels": [],
+   "metric": "Глубина сеанса"
+  },
+  {
+   "key": "HYPER-301",
+   "summary": "Персонализация ленты HoloNet по системам",
+   "project": "HYPER",
+   "epic_type": "Бизнес эпик",
+   "priority": "Critical",
+   "plan_end": "2026-08-27",
+   "duedate": "2026-08-27",
+   "effect": "1,1",
+   "status": "In Progress",
+   "done": false,
+   "labels": [
+    "26Q3",
+    "key_initiative"
+   ],
+   "metric": "Sticky Factor (DAU/MAU)"
+  },
+  {
+   "key": "FLEET-102",
+   "summary": "Push о рейдах повстанцев",
+   "project": "FLEET",
+   "epic_type": "Бизнес эпик",
+   "priority": "Medium",
+   "plan_end": "2026-09-02",
+   "duedate": "",
+   "effect": "0,6",
+   "status": "Ready for Dev",
+   "done": false,
+   "labels": [
+    "26Q3"
+   ],
+   "metric": "Sticky Factor (DAU/MAU)"
+  },
+  {
+   "key": "HUTT-27",
+   "summary": "Тендерная площадка Гильдии Хаттов",
+   "project": "HUTT",
+   "epic_type": "Бизнес эпик",
+   "priority": "High",
+   "plan_end": "2026-08-22",
+   "duedate": "",
+   "effect": "0,35",
+   "status": "In Progress",
+   "done": false,
+   "labels": [
+    "26Q3",
+    "key_initiative"
+   ],
+   "metric": "CTR торговых блоков"
+  },
+  {
+   "key": "HUTT-33",
+   "summary": "Рейтинг подрядчиков Империи",
+   "project": "HUTT",
+   "epic_type": "Бизнес эпик",
+   "priority": "Low",
+   "plan_end": "2026-09-30",
+   "duedate": "",
+   "effect": "0,15",
+   "status": "Open",
+   "done": false,
+   "labels": [],
+   "metric": "CTR торговых блоков"
+  },
+  {
+   "key": "HOLO-52",
+   "summary": "Опрос архивариусов: замер CSI",
+   "project": "HOLO",
+   "epic_type": "Технический",
+   "priority": "Medium",
+   "plan_end": "2026-08-16",
+   "duedate": "",
+   "effect": "0,2",
+   "status": "In Progress",
+   "done": false,
+   "labels": [
+    "26Q3"
+   ],
+   "metric": "CSI голокрона"
+  },
+  {
+   "key": "DSTAR-9",
+   "summary": "Термоэксгаустный порт — закрыть уязвимость",
+   "project": "DSTAR",
+   "epic_type": "Технический",
+   "priority": "Critical",
+   "plan_end": "2026-08-13",
+   "duedate": "2026-08-13",
+   "effect": "",
+   "status": "In Progress",
+   "done": false,
+   "labels": [
+    "26Q3"
+   ],
+   "metric": "Работоспособность сервиса"
+  },
+  {
+   "key": "DSTAR-14",
+   "summary": "Щиты Хота: мониторинг генераторов",
+   "project": "DSTAR",
+   "epic_type": "Технический",
+   "priority": "High",
+   "plan_end": "2026-09-01",
+   "duedate": "",
+   "effect": "",
+   "status": "Open",
+   "done": false,
+   "labels": [],
+   "metric": "Работоспособность сервиса"
+  },
+  {
+   "key": "JAWA-24",
+   "summary": "Конвейер сборки астромехов R-серии",
+   "project": "JAWA",
+   "epic_type": "Технический",
+   "priority": "Medium",
+   "plan_end": "",
+   "duedate": "",
+   "effect": "",
+   "status": "Open",
+   "done": false,
+   "labels": [],
+   "metric": "Скорость разработки"
+  },
+  {
+   "key": "HUTT-41",
+   "summary": "Тарификация маршрутов Кесселя",
+   "project": "HUTT",
+   "epic_type": "Бизнес эпик",
+   "priority": "Medium",
+   "plan_end": "2026-09-22",
+   "duedate": "",
+   "effect": "",
+   "status": "Analyse",
+   "done": false,
+   "labels": [],
+   "metric": "Выручка Гильдии"
+  },
+  {
+   "key": "MOS-31",
+   "summary": "Антифрод по кредитам Республики",
+   "project": "MOS",
+   "epic_type": "Технический",
+   "priority": "High",
+   "plan_end": "",
+   "duedate": "",
+   "effect": "",
+   "status": "In Progress",
+   "done": false,
+   "labels": [],
+   "metric": ""
+  },
+  {
+   "key": "FLEET-115",
+   "summary": "Реестр охотников за головами: единый профиль",
+   "project": "FLEET",
+   "epic_type": "Бизнес эпик",
+   "priority": "Low",
+   "plan_end": "",
+   "duedate": "",
+   "effect": "",
+   "status": "Open",
+   "done": false,
+   "labels": [],
+   "metric": ""
+  }
+ ],
+ "generated": "10.08.2026 12:00"
+};
+</script>
+<script>
+(function(){
+  var D = window.OKR_TASKS_DATA, BASE = new Date(2026, 7, 10);
+  var shift = Math.round((Date.now() - BASE.getTime()) / 864e5);
+  function mv(s){
+    if(!s) return s;
+    var d = new Date(s + 'T00:00:00');
+    if(isNaN(d)) return s;
+    d.setDate(d.getDate() + shift);
+    return d.toISOString().slice(0,10);
+  }
+  D.rows.forEach(function(r){ r.plan_end = mv(r.plan_end); r.duedate = mv(r.duedate); });
+  var n = new Date(), p = function(x){ return String(x).padStart(2,'0'); };
+  D.generated = p(n.getDate())+'.'+p(n.getMonth()+1)+'.'+n.getFullYear()
+              + ' ' + p(n.getHours())+':'+p(n.getMinutes());
+})();
+</script>
+
+<script>
+/* ============================================================
+   CONFIG — правится без программиста
+   ============================================================ */
+const CONFIG = {
+  tableauServer: '',   // в демо не используется
+
+  // Jira: сервер для ссылок на задачи + локальный сервер парсера, который тянет
+  // эпики через Jira API. Запускается двойным кликом по
+  // локальный сервер выгрузки.
+  jiraServer: 'https://jira.holonet.far',
+  jiraApi:    '',      // демо никуда не ходит: задачи вшиты в страницу
+
+  // Сколько дней считать «завершится в течение месяца»
+  soonDays: 30,
+  // путь вида /views/<workbook>/<view>
+  viewPath: '',
+
+  // Лист с данными (из диагностики OKR_HoloNet/sheet0).
+  // Если имя листа внутри вью другое — скрипт всё равно распознаёт его автоматически
+  // по наличию полей период+метрика, так что жёсткое имя не критично.
+  dataSheet: 'Sheet 1',
+
+  // Сопоставление полей Tableau (регэкспы). Лист использует свёртку Measure Names / Measure Values —
+  // регэкспы mau/sticky/depth/time матчат значения поля Measure Names.
+  fields: {
+    period:  /month.*year|month_year|месяц|дата|date/i,   // Month_Year_RU
+    project: /project/i,                                   // project_name
+    mau:     /\bmau\b/i,
+    sticky:  /sticky/i,
+    depth:   /глубина|depth/i,
+    time:    /time|spent|время|длительн/i,
+  },
+
+  // Срез, под который заданы планы (KR = «без Комлинка и Кантины»):
+  planScope: 'HoloNet/Portal wo Comlink+Cantina',
+
+  // Полный список срезов (чипы показываются всегда, даже если фильтр Tableau их сейчас скрыл):
+  projects: ['HoloNet/Cantina', 'HoloNet/Portal wo Comlink+Cantina', 'HoloNet/Portal wo Comlink'],
+
+  // Дата сохранённого снимка (когда Tableau не подключён):
+  snapshotDate: '10.08.2026',
+
+  months: ['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'],
+};
+
+/* ============================================================
+   СВЯЗЬ «ЭПИК → ПОКАЗАТЕЛЬ»
+   ------------------------------------------------------------
+   Берётся из поля Jira «ключевая метрика» на эпике (договорённость GAL-2721).
+   Ниже — по какому тексту в этом поле эпик падает под какой KR.
+   any — достаточно одного совпадения, not — исключения (перебивают any).
+   ВАЖЕН ПОРЯДОК: проверка идёт сверху вниз, побеждает первое совпадение.
+   Поэтому узкие правила стоят выше широкого KR1.1 — иначе «Sticky Factor
+   (DAU/MAU)» цеплялся бы за «mau» и уезжал в MAU портала.
+   Правится текстом: добавил слово в any — эпики с ним начнут попадать в KR.
+   Что реально лежит в поле у эпиков, видно под таблицей задач
+   («в Jira есть значения, не привязанные ни к одному KR»).
+   ============================================================ */
+const KR_MATCH = {
+  'KR1.3': { any:[/(mau|мау)[^.]{0,20}(дроид|ии|ai)/i,
+                  /(дроид|ии|ai)[^.]{0,20}сценар/i] },            // MAU дроид-сценариев
+  'KR1.4': { any:[/редакц.{0,25}(дроид|ии|ai|агент)/i, /(дроид|ии|ai).{0,15}редакц/i,
+                  /экономия.{0,15}времени.{0,15}сотрудник/i,
+                  /текст.{0,20}(дроид|ии|ai|агент)/i] },          // Тексты дроид-редакции
+  'KR2.3': { any:[/sticky/i, /dau\s*\/\s*mau/i, /липуч/i, /возвраща/i] },
+  'KR2.2': { any:[/глубин/i, /\bdepth\b/i, /просмотр.{0,20}матери/i, /стр.{0,10}сесс/i] },
+  'KR2.1': { any:[/time\s*spent/i, /timespent/i, /таймспент/i,
+                  /время.{0,15}(сесс|сайт|портал)/i] },
+  'KR1.2': { any:[/автори[зс]/i, /\bauth\b/i, /залогин/i] },       // Доля авторизованных
+  'KR1.5': { any:[/\bcsi\b/i, /\bnps\b/i, /\bnsp\b/i, /удовлетвор/i] },
+  'KR3.2': { any:[/\bcpa\b/i, /\bctr\b/i] },
+  // Самое широкое правило — последним. Исключается именно связка «DAU/MAU»
+  // (это Sticky), а не любое упоминание DAU: значение «MAU / DAU (Уникальные
+  // посетители)» — это как раз MAU портала и должно попадать сюда.
+  'KR1.1': { any:[/\bmau\b/i, /\bмау\b/i, /аудитор/i, /уникальн.{0,15}посетител/i],
+             not:[/\bии\b|ии-|\bai\b|искусствен|сценар|sticky|dau\s*\/\s*mau/i] },
+};
+
+/* Метрики из Tableau. Факт — live из Tableau. План — из OKR-таблицы (Google), помесячно Янв..Июн.
+   Прогноз — из Tableau (в отчёте столбцы «план» = прогнозные значения, не таргет), помесячно Янв..Июл. */
+/* planQ — квартальные планы из OKR-таблицы (обновлены заказчиком 10.08.2026).
+   Помесячных планов на Июл–Дек в таблице нет, там задан только квартал —
+   поэтому за месяцы второго полугодия план берётся из плана его квартала. */
+const LIVE_METRICS = [
+  { key:'mau', kr:'KR1.1', name:'MAU Голонета', note:'без Комлинка и Кантины', unit:'млн существ',
+    owner:'Люк Скайуокер', team:'Гиперпривод', display:'mln', year:21.4e6,
+    plan:[15.0e6,14.2e6,15.8e6,17.4e6,18.0e6,17.2e6],
+    planQ:{Q1:15.0e6, Q2:17.5e6, Q3:19.0e6, Q4:21.0e6} },
+  { key:'time', kr:'KR2.1', name:'TimeSpent', note:'без Комлинка и Кантины', unit:'мин.',
+    owner:'Лея Органа', team:'Кантина + Сервисы', display:'num', year:6.2,
+    plan:[5.1,5.3,5.4,5.6,5.7,5.8],
+    planQ:{Q1:5.4, Q2:5.8, Q3:5.9, Q4:6.1} },
+  { key:'depth', kr:'KR2.2', name:'Глубина сеанса', note:'без Комлинка и Кантины', unit:'стр.',
+    owner:'Лея Органа', team:'Кантина + Сервисы', display:'num', year:4.8,
+    plan:[3.8,4.1,4.2,4.3,4.4,4.5],
+    planQ:{Q1:4.2, Q2:4.5, Q3:4.6, Q4:4.7} },
+  { key:'sticky', kr:'KR2.3', name:'Sticky Factor', note:'без Комлинка и Кантины', unit:'%',
+    owner:'Люк Скайуокер', team:'Гиперпривод', display:'pct', year:12.0,
+    plan:[9.4,9.8,10.1,10.4,10.7,11.0],
+    planQ:{Q1:10.1, Q2:11.0, Q3:11.4, Q4:11.8} },
+];
+
+/* Метрики не из этого Tableau — из OKR-таблицы (статично, помесячно Янв..Июн) */
+const SHEET_METRICS = [
+  { kr:'KR1.2', name:'Доля авторизованных', note:'перепись Республики', unit:'%',
+    owner:'Хан Соло', team:'Мой Татуин',
+    display:'num', year:12, plan:[null,null,null,2,2,2],
+    planQ:{Q2:2, Q3:7, Q4:12}, fact:[null,0.4,1.8,2.3,2.1,2.6] },
+  { kr:'KR1.3', name:'MAU дроид-сценариев', note:'телеметрия астромехов', unit:'млн существ',
+    owner:'Падме Амидала / Оби-Ван Кеноби', team:'Голокрон UI + Дроид-мастерская',
+    display:'num', year:4.0, plan:[0.9,1.1,1.3,1.8,1.9,2.0],
+    planQ:{Q1:1.3, Q2:2.0, Q3:3.0, Q4:4.0}, fact:[1.0,1.2,1.1,1.4,0.9,3.2] },
+  { kr:'KR1.4', name:'Тексты дроид-редакции', note:'протокольные дроиды', unit:'текстов',
+    owner:'Оби-Ван Кеноби / Мон Мотма', team:'Дроид-мастерская + Хроники',
+    display:'num', year:12000, plan:[null,null,null,1200,1200,1200],
+    planQ:{Q2:3600, Q3:4000, Q4:4400}, fact:[null,null,null,null,null,null],
+    flag:'Факт не проставлен ни за один месяц — считать процент не из чего' },
+  { kr:'KR3.2', name:'CTR торговых блоков', note:'показ→клик', unit:'%',
+    owner:'Дарт Мол', team:'Гильдия Хаттов',
+    display:'num', year:1.4, plan:[0.35,0.35,0.40,0.85,1.05,1.15], fact:[0.38,0.34,0.41,0.55,0.61,null],
+    flag:'Q3/Q4 не обновлены — в таблице целей нет квартальных планов по этой метрике' },
+  { kr:'KR1.5', name:'CSI голокрона', note:'опрос архивариусов', unit:'балл',
+    owner:'Падме Амидала', team:'Голокрон UI',
+    display:'num', year:4.5, plan:[null,null,null,null,null,null],
+    planQ:{Q1:4.2, Q2:4.3, Q3:4.4, Q4:4.5}, fact:[null,null,null,null,null,null] },
+];
+
+/* Fallback-факт для live-метрик ПО СРЕЗАМ (из присланного отчёта перепись Республики/Метрика), Янв..Июн.
+   Используется, когда Tableau не подключён, и добивает дыры live-данных. */
+const FALLBACK_FACT = {
+  'HoloNet/Cantina': {
+    mau:    [2.44e6, 2.31e6, 2.58e6, 3.02e6, 3.19e6, 3.05e6, 3.31e6, null],
+    sticky: [1.6, 1.7, 1.6, 1.9, 2.1, 2.4, 2.3, null],
+    depth:  [1.4, 1.5, 1.4, 1.5, 1.6, 2.1, 2.0, 2.0],
+    time:   [1.9, 2.0, 2.1, 2.4, 2.3, 2.3, 2.5, 2.4],
+  },
+  // Срез, под который заданы планы KR
+  'HoloNet/Portal wo Comlink+Cantina': {
+    mau:    [14210000, 13880000, 15040000, 16120000, 16480000, 15930000, 17020000, null],
+    sticky: [9.1, 9.6, 8.8, 8.4, 8.2, 8.9, 8.7, null],
+    depth:  [3.6, 3.7, 3.5, 3.3, 3.2, 3.1, 3.2, 3.1],
+    time:   [5.0, 5.2, 5.1, 4.9, 4.6, 4.5, 4.7, 4.6],
+  },
+  'HoloNet/Portal wo Comlink': {
+    mau:    [16350000, 15980000, 17240000, 18410000, 18760000, 18120000, 19340000, null],
+    sticky: [7.8, 8.2, 7.6, 7.1, 6.9, 7.4, 7.2, null],
+    depth:  [3.9, 4.0, 3.8, 3.6, 3.5, 3.4, 3.5, 3.4],
+    time:   [5.4, 5.6, 5.5, 5.2, 4.9, 4.8, 5.0, 4.9],
+  },
+};
+
+/* ============================================================
+   STATE
+   ============================================================ */
+let LIVE = null;            // {projects:[...], byMonth:{proj:{metricKey:[12]}}}
+let liveConnected = false;
+let selProjects = [CONFIG.planScope];
+let period = 'month';
+let selOwner = 'Все';
+let filterStatus = 'all';   // all | green | amber | red
+let dataDates = null;       // даты данных из листа Footnote (когда live)
+
+/* задачи под показатель */
+let TASKS = null;           // [] эпиков из Jira (через локальный сервер парсера)
+let tasksMeta = null;       // {fields, metrics_found, loadedAt}
+let tasksState = 'idle';    // idle | loading | ok | error
+let tasksError = '';
+let selKR = null;           // выбранный показатель (KR1.1 и т.п.)
+let tScope = 'month';       // month | all
+let tSort = {col:'due', dir:1};
+
+function setDatestamp(){
+  const el=document.getElementById('datestamp'); if(!el)return;
+  if(liveConnected){
+    el.className='live';
+    const extra = dataDates ? ` · перепись Республики: ${dataDates.ms||'—'} · Метрика: ${dataDates.ya||'—'}` : '';
+    el.innerHTML=`<span class="dot"></span>ЖИВЫЕ ДАННЫЕ TABLEAU<small>обновляется при открытии${extra}</small>`;
+  } else {
+    el.className='snap';
+    el.innerHTML=`<span class="dot"></span>ДЕМО-ДАННЫЕ<small>вымышленные команды, задачи и цифры · вселенная «Звёздных войн»</small>`;
+  }
+}
+
+function sourceLabel(m,isLive){
+  if(isLive) return liveConnected
+    ? 'перепись Республики / телеметрия дроидов'
+    : 'перепись Республики / телеметрия дроидов';
+  return 'OKR-таблица компании';
+}
+
+/* Подпись про КОНКРЕТНОЕ показанное число, а не про подключение вообще.
+   Раньше писалось «Tableau (live)» просто потому, что Tableau подключён —
+   даже если само число пришло из сохранённого снимка. */
+function factSourceLabel(m,isLive,c){
+  if(!isLive) return 'OKR-таблица компании';
+  if(c.factSrc==='snap' && liveConnected)
+    return 'перепись Республики / телеметрия дроидов';
+  if(c.factSrc==='live') return 'перепись Республики / телеметрия дроидов';
+  return sourceLabel(m,isLive);
+}
+
+/* ============================================================
+   Helpers
+   ============================================================ */
+const Q = {0:'Q1',1:'Q1',2:'Q1',3:'Q2',4:'Q2',5:'Q2',6:'Q3',7:'Q3',8:'Q3',9:'Q4',10:'Q4',11:'Q4'};
+const QNAMES = ['Q1','Q2','Q3','Q4'];
+/* Текущий период — от даты открытия дашборда, а не «последний месяц с данными».
+   Раньше карточка показывала май просто потому, что помесячный план кончался
+   июнем, и последним месяцем «где есть и план, и факт» оказывался май. */
+const CUR_M = new Date().getMonth();          // 0..11
+const CUR_Q = Math.floor(CUR_M/3);            // 0..3
+
+/* Помесячный план: где своего месячного плана нет (Июл–Дек) — берётся план
+   квартала. Второй массив помечает такие месяцы, чтобы подписать честно. */
+function planMonthly(m){
+  const val=new Array(12).fill(null), fromQ=new Array(12).fill(false);
+  for(let i=0;i<12;i++){
+    const mv=(m.plan && m.plan[i]!=null) ? m.plan[i] : null;
+    if(mv!=null){ val[i]=mv; continue; }
+    const qv=m.planQ ? m.planQ[Q[i]] : null;
+    if(qv!=null){ val[i]=qv; fromQ[i]=true; }
+  }
+  return {val,fromQ};
+}
+function planQuarterly(m){
+  return QNAMES.map(q=> (m.planQ && m.planQ[q]!=null) ? m.planQ[q] : null);
+}
+function status(p){if(p==null)return'none';if(p>=100)return'green';if(p>=95)return'amber';return'red';}
+function lastIdx(a){for(let i=a.length-1;i>=0;i--)if(a[i]!=null)return i;return -1;}
+function fmtVal(v,m){
+  if(v==null)return '—';
+  if(m.display==='mln')return (v/1e6).toLocaleString('ru-RU',{maximumFractionDigits:2});
+  if(m.display==='pct')return v.toLocaleString('ru-RU',{maximumFractionDigits:2})+'%';
+  return v.toLocaleString('ru-RU',{maximumFractionDigits:2});
+}
+function unitLabel(m){return m.display==='pct'?'':' '+m.unit;}
+
+/* Имена срезов сравниваем по-мягкому: Tableau может отдать «HoloNet/Portal wo
+   Mail + Eda» или с другим регистром, и при сравнении «в лоб» дашборд решал,
+   что выбранного среза в данных нет, и молча переключался на первый попавшийся
+   (из-за этого слетал срез по умолчанию). */
+const normScope = s => String(s||'').toLowerCase().replace(/[\s_+]+/g,'');
+const sameScope = (a,b) => normScope(a)===normScope(b);
+const findScope = (list,want) => (list||[]).find(p=>sameScope(p,want)) || null;
+/* ключ в объекте по мягкому совпадению имени */
+function pickByScope(obj,want){
+  if(!obj) return null;
+  if(obj[want]) return obj[want];
+  const k=Object.keys(obj).find(p=>sameScope(p,want));
+  return k?obj[k]:null;
+}
+function isPlanScope(p){ return sameScope(p,CONFIG.planScope); }
+
+// Факт live-метрики для выбранного среза, помесячно [12].
+// Возвращает и происхождение каждого месяца: 'live' — прочитано из Tableau,
+// 'snap' — добито сохранённым снимком. Без этого карточка подписывала снимок
+// как «Tableau (live)», и было не видно, что цифра старая.
+function liveFactSrc(key){
+  const scope = selProjects[0] || CONFIG.planScope;      // выбор среза — одиночный (ИЛИ)
+  const fbS = pickByScope(FALLBACK_FACT, scope);
+  const fb = (fbS && fbS[key]) || new Array(12).fill(null);
+  const liveS = (liveConnected && LIVE) ? pickByScope(LIVE.byMonth, scope) : null;
+  const live = (liveS && liveS[key]) || null;
+  const vals=new Array(12).fill(null), srcs=new Array(12).fill(null);
+  for(let i=0;i<12;i++){
+    if(live && live[i]!=null){ vals[i]=live[i]; srcs[i]='live'; }
+    else if(fb[i]!=null){ vals[i]=fb[i]; srcs[i]='snap'; }
+  }
+  return {vals,srcs};
+}
+function liveFact(key){ return liveFactSrc(key).vals; }
+
+// привести помесячный ряд к выбранной группировке: month -> сам ряд; quarter -> последний месяц квартала
+// ряд доводится до текущего месяца/квартала включительно
+function toPeriods(arr){
+  const a=new Array(12).fill(null);
+  (arr||[]).forEach((v,i)=>{ if(i<12) a[i]=(v==null?null:v); });
+  if(period==='month') return a.map((v,i)=>({label:CONFIG.months[i],val:v})).slice(0,CUR_M+1);
+  const qs={Q1:[0,1,2],Q2:[3,4,5],Q3:[6,7,8],Q4:[9,10,11]};
+  return Object.entries(qs).map(([q,idx])=>{
+    let v=null;for(const i of idx) if(a[i]!=null) v=a[i]; // последний доступный месяц квартала
+    return {label:q,val:v};
+  }).slice(0,CUR_Q+1);
+}
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+function buildMetric(m,isLive){
+  const fs      = isLive ? liveFactSrc(m.key) : null;
+  const factArr = isLive ? fs.vals : m.fact;
+  const pm      = planMonthly(m);
+  const planArr = pm.val;
+  const fcArr   = isLive ? (m.forecast||null) : null;
+  const fP = toPeriods(factArr);
+  const pP = (period==='quarter')
+    ? planQuarterly(m).slice(0,CUR_Q+1).map((v,i)=>({label:QNAMES[i],val:v}))
+    : toPeriods(planArr);
+  const fcP = fcArr ? toPeriods(fcArr) : null;
+
+  // Опорный период — ТЕКУЩИЙ (месяц или квартал), а не последний с данными.
+  const cur = (period==='quarter') ? CUR_Q : CUR_M;
+  let fi = Math.min(cur, fP.length-1, pP.length-1);
+  // Факта за текущий период может ещё не быть (перепись Республики приходит с лагом) —
+  // тогда показываем ближайший месяц с фактом, но подписываем его настоящим
+  // периодом и говорим, что за текущий данных нет. Молча выдавать старое за
+  // текущее нельзя — на этом дашборд и врал про май.
+  const curFact = (fi>=0 && fP[fi]) ? fP[fi].val : null;
+  let shownIdx = fi, stale = false;
+  if(curFact==null){
+    const li = lastIdx(fP.map(x=>x.val));
+    if(li>=0){ shownIdx = li; stale = true; }
+  }
+  const factV = (shownIdx>=0 && fP[shownIdx]) ? fP[shownIdx].val : null;
+  const planV = (shownIdx>=0 && pP[shownIdx]) ? pP[shownIdx].val : null;
+  const forecastV = (fcP && shownIdx>=0 && fcP[shownIdx]) ? fcP[shownIdx].val : null;
+  const lab = (shownIdx>=0 && fP[shownIdx]) ? fP[shownIdx].label : '—';
+  const curLab = (fi>=0 && fP[fi]) ? fP[fi].label
+               : (period==='quarter' ? QNAMES[CUR_Q] : CONFIG.months[CUR_M]);
+  const planFromQ = (period==='month' && shownIdx>=0) ? !!pm.fromQ[shownIdx] : false;
+  // откуда взят показанный факт: в помесячном режиме индекс = номер месяца
+  const factSrc = (fs && period==='month' && shownIdx>=0) ? fs.srcs[shownIdx] : null;
+
+  const planApplies = isLive ? (selProjects.length===1 && isPlanScope(selProjects[0])) : true;
+  let pct=null;
+  if(planV!=null && factV!=null && planV!==0 && planApplies) pct=Math.round(factV/planV*100);
+  return {factArr,planArr,fcArr,fP,pP,fcP,factV,planV,forecastV,
+          lab,curLab,stale,planFromQ,factSrc,pct,planApplies};
+}
+
+function card(m,isLive){
+  const c=buildMetric(m,isLive);
+  const s=status(c.pct);
+  // высота графика — по плану и факту; прогноз больше не рисуем и в масштаб
+  // не берём, иначе столбики зря прижимались к низу
+  const maxv=Math.max(...c.fP.map(x=>x.val||0),...c.pP.map(x=>x.val||0),1e-9);
+  const yearPct=(c.factV!=null&&m.year)?Math.min(100,Math.round(c.factV/m.year*100)):null;
+  const N=c.fP.length;
+
+  // ЕДИНЫЙ SVG: столбики план/факт + линия тренда по верхам факта (одна система координат → линия точно на барах)
+  const COLW=44, VW=N*COLW, VH=74, TOP=8, PLOT=48, BASE=TOP+PLOT; // BASE=56
+  const cx=j=>j*COLW+COLW/2;
+  const y=v=>TOP+(1-v/maxv)*PLOT;
+  let bars='',line='',dots='',xlabs='';
+  const fpts=[];
+  c.fP.forEach((fp,j)=>{
+    const X=cx(j), pv=c.pP[j]?c.pP[j].val:null;
+    if(pv!=null){const yy=y(pv);
+      bars+=`<rect x="${X-9}" y="${yy.toFixed(1)}" width="7" height="${(BASE-yy).toFixed(1)}" rx="1.5" fill="var(--plan)" data-tip="План (${fp.label}): ${fmtVal(pv,m)}${unitLabel(m)}"></rect>`;}
+    if(fp.val!=null){const yy=y(fp.val);
+      bars+=`<rect x="${X+2}" y="${yy.toFixed(1)}" width="7" height="${(BASE-yy).toFixed(1)}" rx="1.5" fill="var(--fact)" data-tip="Факт (${fp.label}): ${fmtVal(fp.val,m)}${unitLabel(m)}"></rect>`;
+      const dev=(pv!=null&&pv!==0)?Math.abs(fp.val/pv-1):null;
+      fpts.push({x:X+5.5,y:yy,red:(dev!=null&&dev>0.05),label:fp.label,val:fp.val,dev});}
+    xlabs+=`<text x="${X}" y="${VH-3}" text-anchor="middle" font-size="9" fill="var(--muted)">${fp.label}</text>`;
+  });
+  for(let i=0;i<fpts.length-1;i++){const p=fpts[i],q=fpts[i+1];const red=p.red||q.red;
+    line+=`<line x1="${p.x.toFixed(1)}" y1="${p.y.toFixed(1)}" x2="${q.x.toFixed(1)}" y2="${q.y.toFixed(1)}" stroke="${red?'var(--red)':'var(--green)'}" stroke-width="2" stroke-linecap="round"/>`;}
+  fpts.forEach(p=>{const dt=p.dev!=null?`, отклонение ${(p.dev*100).toFixed(0)}%`:'';
+    dots+=`<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.4" fill="${p.red?'var(--red)':'var(--green)'}" data-tip="Факт ${p.label}: ${fmtVal(p.val,m)}${unitLabel(m)}${dt}"></circle>`;});
+  // Прогноз на графике не показываем (убран по просьбе заказчика 10.08.2026):
+  // на карточке остаются только план и факт. Сами ряды прогноза в LIVE_METRICS
+  // сохранены — если понадобится вернуть, достаточно снова отрисовать c.fcP.
+  const svg=`<svg viewBox="0 0 ${VW} ${VH}" preserveAspectRatio="xMidYMid meet" style="width:100%;height:auto;display:block">${bars}${line}${dots}${xlabs}</svg>`;
+
+  const srcBadge = isLive
+    ? '' : '<span class="src sheet">таблица целей</span>';
+  const nT = TASKS ? tasksFor(m.kr).length : null;
+  return `<div class="card s-${s}${selKR===m.kr?' krsel':''}" data-kr="${m.kr}" data-tip="Клик — показать задачи Jira, привязанные к этому показателю">
+    <div class="top">
+      <div>
+        <div class="mname">${m.kr} · ${m.name}${srcBadge}</div>
+        <div class="mmeta">${m.note} · ${m.unit}</div>
+        <span class="owner">${m.owner} · ${m.team}</span>
+      </div>
+      <div class="pct ${s}" ${(c.pct==null&&!c.planApplies)?`data-tip="Факт по выбранному срезу есть, но план в OKR-таблице задан для «${CONFIG.planScope}». Оставь в фильтре только этот срез, чтобы посчитать %."`:''}>${c.pct!=null?c.pct+'%':(c.planApplies?'нет данных':'план для др. среза')}</div>
+    </div>
+    <div class="pf">
+      <div><span class="k">План (${c.lab})${c.planFromQ?' <b title="Помесячного плана на этот месяц в OKR-таблице нет — показан план квартала">кв.</b>':''}</span><span class="v">${fmtVal(c.planV,m)}${c.planV!=null?unitLabel(m):''}</span></div>
+      <div><span class="k">Факт (${c.lab})</span><span class="v fact">${fmtVal(c.factV,m)}${c.factV!=null?unitLabel(m):''}</span></div>
+    </div>
+    ${c.stale?`<div class="stale" data-tip="Дашборд показывает последний период, по которому есть факт. За ${c.curLab} данные ещё не пришли — перепись Республики и Метрика приходят с задержкой">⏳ За ${c.curLab} данных ещё нет — показан ${c.lab}</div>`:''}
+    <div class="srcline">Источник факта: <b>${factSourceLabel(m,isLive,c)}</b></div>
+    ${m.year?`<div class="year"><div class="yk"><span>Годовой план: ${fmtVal(m.year,m)}${unitLabel(m)}</span><span>${yearPct!=null?yearPct+'%':''}</span></div>
+      <div class="bar"><i style="width:${yearPct||0}%"></i></div></div>`:''}
+    <div class="trend">${svg}</div>
+    ${m.flag?`<div class="flag">⚠ ${m.flag}</div>`:''}
+    <div class="krhint">${selKR===m.kr?'▾ задачи показаны ниже'
+      : nT!=null?`▸ задач в Jira: ${nT} — показать`
+      : '▸ показать задачи из Jira'}</div>
+  </div>`;
+}
+
+function render(){
+  const all=[...LIVE_METRICS.map(m=>({m,live:true})),...SHEET_METRICS.map(m=>({m,live:false}))];
+  const ownerList=all.filter(x=>selOwner==='Все'||ownersOf(x.m).includes(selOwner))
+    .map(x=>({...x,s:status(buildMetric(x.m,x.live).pct),c:buildMetric(x.m,x.live)}));
+  const g=ownerList.filter(x=>x.s==='green').length;
+  const a=ownerList.filter(x=>x.s==='amber').length;
+  const r=ownerList.filter(x=>x.s==='red').length;
+  const sel=st=>filterStatus===st?' sel':'';
+  document.getElementById('summary').innerHTML=`
+    <div class="stat${sel('all')}" data-st="all" data-tip="Клик — показать все метрики (сброс фильтра по статусу)"><div class="n">${ownerList.length}</div><div class="l">метрик в фокусе</div></div>
+    <div class="stat green${sel('green')}" data-st="green" data-tip="Клик — оставить только метрики в таргете (факт ≥ 100% плана)"><div class="n">${g}</div><div class="l">в таргете (≥100%)</div></div>
+    <div class="stat amber${sel('amber')}" data-st="amber" data-tip="Клик — оставить только метрики под риском (95–99% плана)"><div class="n">${a}</div><div class="l">под риском (95–99%)</div></div>
+    <div class="stat red${sel('red')}" data-st="red" data-tip="Клик — оставить только отстающие метрики (факт < 95% плана)"><div class="n">${r}</div><div class="l">отстаёт (&lt;95%)</div></div>`;
+
+  const gridList=ownerList.filter(x=>filterStatus==='all'||x.s===filterStatus);
+  document.getElementById('grid').innerHTML=
+    gridList.map(x=>card(x.m,x.live)).join('') || '<div style="color:var(--muted);padding:20px">Нет метрик под выбранный фильтр.</div>';
+
+  renderInsights(ownerList,{g,a,r});
+  setDatestamp();
+}
+
+function renderInsights(list,cnt){
+  const dev=x=>{const c=x.c; return (c.planV!=null&&c.factV!=null&&c.planV!==0&&c.planApplies)?(c.factV/c.planV-1):null;};
+  const reds=list.filter(x=>x.s==='red').sort((p,q)=>(dev(p)??0)-(dev(q)??0));
+  const ambers=list.filter(x=>x.s==='amber');
+  const greens=list.filter(x=>x.s==='green').sort((p,q)=>(dev(q)??0)-(dev(p)??0));
+  const items=[];
+  const tot=list.length;
+  items.push(`<li>В фокусе ${tot} метрик: <span class="pos">${cnt.g} в таргете</span>, <span class="mid">${cnt.a} под риском</span>, <span class="neg">${cnt.r} отстают</span>${period==='quarter'?' (срез по кварталам)':''}.</li>`);
+  reds.slice(0,3).forEach(x=>{const d=dev(x);
+    items.push(`<li class="neg">⚠ ${x.m.kr} «${x.m.name}» — отстаёт${d!=null?` на ${Math.round(Math.abs(d)*100)}%`:''} от плана (${x.m.owner}).</li>`);});
+  ambers.slice(0,2).forEach(x=>{
+    items.push(`<li class="mid">▲ ${x.m.kr} «${x.m.name}» — под риском, держать на контроле (${x.m.owner}).</li>`);});
+  if(greens.length){const x=greens[0];const d=dev(x);
+    items.push(`<li class="pos">✓ Лидер: ${x.m.kr} «${x.m.name}»${d!=null&&d>0?` — план перевыполнен на ${Math.round(d*100)}%`:' — в таргете'} (${x.m.owner}).</li>`);}
+  document.getElementById('insights').innerHTML=`<h3>Выводы</h3><ul>${items.join('')}</ul>`;
+}
+
+/* ---- Controls ---- */
+function renderProjFilter(){
+  const live = (liveConnected && LIVE) ? LIVE.projects : [];
+  const projs = [...new Set([...CONFIG.projects, ...live])];   // всегда показываем все известные срезы
+  document.getElementById('projFilter').innerHTML = projs.map(p=>
+    `<span class="chip${selProjects.includes(p)?' active':''}" data-p="${p}" data-tip="Срез аудитории (project_name) — выбирается по одному. Факт пересчитывается под срез. План в OKR задан для «${CONFIG.planScope}», поэтому % считается только для него.">${p}</span>`).join('');
+}
+document.getElementById('projFilter').addEventListener('click',e=>{
+  const c=e.target.closest('.chip'); if(!c)return;
+  selProjects=[c.dataset.p];          // одиночный выбор: один срез за раз
+  renderProjFilter();
+  applyTableauFilter();
+  render();
+});
+document.getElementById('summary').addEventListener('click',e=>{
+  const st=e.target.closest('.stat'); if(!st)return;
+  const v=st.dataset.st;
+  filterStatus=(filterStatus===v && v!=='all')?'all':v;  // повторный клик — сброс
+  render();
+});
+document.getElementById('period').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b)return;
+  period=b.dataset.p;
+  document.querySelectorAll('#period button').forEach(x=>x.classList.toggle('active',x===b));
+  render();
+});
+/* У метрики может быть несколько владельцев («Оби-Ван Кеноби / Мон Мотма»).
+   Раньше такая пара была одним чипом — по каждому человеку отдельно
+   отфильтровать было нельзя, и рядом висели «Падме Амидала / Оби-Ван Кеноби»
+   и «Падме Амидала» как будто разные люди. */
+function ownersOf(m){
+  return String(m.owner||'').split('/').map(s=>s.trim()).filter(Boolean);
+}
+function renderOwnerFilter(){
+  const set=new Set();
+  [...LIVE_METRICS,...SHEET_METRICS].forEach(m=>ownersOf(m).forEach(o=>set.add(o)));
+  const owners=['Все',...[...set].sort((a,b)=>a.localeCompare(b,'ru'))];
+  document.getElementById('ownerFilter').innerHTML=owners.map(o=>
+    `<span class="chip${o===selOwner?' active':''}" data-o="${o}"${
+      o==='Все'?'':` data-tip="Оставить метрики, за которые отвечает ${o}"`}>${o}</span>`).join('');
+}
+document.getElementById('ownerFilter').addEventListener('click',e=>{
+  const c=e.target.closest('.chip'); if(!c)return;
+  selOwner=c.dataset.o; renderOwnerFilter(); render();
+});
+
+/* ============================================================
+   ЗАДАЧИ ПОД ПОКАЗАТЕЛЬ (Jira через локальный сервер парсера)
+   ============================================================ */
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* значение поля «ключевая метрика» -> KR (или null) */
+function krOf(metricText){
+  const s=(metricText||'').trim(); if(!s) return null;
+  for(const [kr,r] of Object.entries(KR_MATCH)){
+    if(r.not && r.not.some(rx=>rx.test(s))) continue;
+    if(r.any.some(rx=>rx.test(s))) return kr;
+  }
+  return null;
+}
+function tasksFor(kr){ return TASKS ? TASKS.filter(t=>t._kr===kr) : []; }
+
+const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d;};
+function pdate(s){ if(!s)return null; const d=new Date(s+'T00:00:00'); return isNaN(d)?null:d; }
+/* дата, по которой судим о завершении: плановая, иначе Due date */
+function endDate(t){ return pdate(t.plan_end) || pdate(t.duedate); }
+function daysLeft(t){ const d=endDate(t); return d? Math.round((d-today())/864e5) : null; }
+
+/* «завершатся в течение месяца»: не закрытые, у которых срок в ближайшие 30 дней
+   или уже прошёл (просрочка — тоже про этот месяц, её надо видеть) */
+function inMonth(t){
+  if(t.done) return false;
+  const d=daysLeft(t);
+  return d!=null && d<=CONFIG.soonDays;
+}
+
+function applyTasks(d,srcLabel){
+  TASKS=(d.rows||[]).map((t,i)=>({...t,_team:teamOf(t.project),_kr:krOf(t.metric),hours:Object.fromEntries(Array.from({length:12},(_,j)=>['2026-'+String(j+1).padStart(2,'0'),(i*11+j*7)%39])),kids:3+i%6,kids_done:i%3}));
+  tasksMeta={fields:d.fields||{},metrics:d.metrics_found||[],
+             src:srcLabel,
+             ageH:ageHours(d.generated),
+             loadedAt:d.generated||new Date().toLocaleString('ru-RU',
+               {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})};
+  tasksState='ok'; tasksError=''; renderHours();
+}
+
+/* Сколько часов назад собран файл задач. Нужно, чтобы заметить, если фоновое
+   обновление отвалилось (не поднят VPN, протух токен) — иначе дашборд будет
+   бодро показывать позавчерашние задачи и молчать об этом. */
+function ageHours(generated){
+  if(!generated) return null;
+  const m=/^(\d{2})\.(\d{2})\.(\d{4})\s+(\d{2}):(\d{2})/.exec(generated);
+  if(!m) return null;
+  const d=new Date(+m[3],+m[2]-1,+m[1],+m[4],+m[5]);
+  return isNaN(d) ? null : (Date.now()-d.getTime())/36e5;
+}
+
+/* Основной путь: файл okr_tasks.js, который собрал парсер и который лежит
+   рядом с дашбордом. Подключён тегом <script src> в шапке — читается сразу
+   при открытии, ничего запускать не надо. */
+function loadTasksFromFile(){
+  const d=window.OKR_TASKS_DATA;
+  if(!d||!d.rows) return false;
+  applyTasks(d,'демо-данные');
+  return true;
+}
+
+/* Запасной путь: если окно парсера открыто (Запустить Jira.command), кнопка
+   «Обновить» перечитывает Jira вживую, без пересборки файла. */
+async function loadTasks(force){
+  if(tasksState==='loading') return;
+  if(!force && loadTasksFromFile()){ renderTasks(); render(); return; }
+  if(TASKS && !force) return;
+
+  tasksState='loading'; tasksError=''; renderTasks();
+  try{
+    const r=await fetch(CONFIG.jiraApi+'/api/okr-tasks?scope=all',{cache:'no-store'});
+    if(!r.ok) throw new Error('сервер парсера ответил '+r.status);
+    const d=await r.json();
+    if(d.error) throw new Error(d.error);
+    applyTasks(d,'Jira вживую');
+  }catch(e){
+    const raw=(e&&e.message)||String(e);
+    if(loadTasksFromFile()){
+      // живьём не вышло, но файл есть — показываем его, а не пустой экран
+      tasksMeta.src='демо-данные';
+    } else {
+      tasksState='error'; TASKS=null;
+      tasksError=/failed to fetch|networkerror|load failed/i.test(raw)
+        ? '' : raw;
+    }
+  }
+  renderTasks(); render();
+}
+
+const COLS=[
+  {k:'summary',  t:'Название'},
+  {k:'key',      t:'Ключ'},
+  {k:'epic_type',t:'Тип эпика'},
+  {k:'priority', t:'Приоритет'},
+  {k:'plan_end', t:'Плановая дата'},
+  {k:'duedate',  t:'Due date'},
+  {k:'effect',   t:'Эффект'},
+  {k:'status',   t:'Статус'},
+  {k:'labels',   t:'Лейбл'},
+];
+const SORTKEY={due:'plan_end'};
+
+/* ---- эффект ----
+   В Jira эффект пишут в единицах самой метрики: для MAU это люди («200000»),
+   а план по MAU задан в миллионах («17»). Рядом такие числа не сравнить —
+   поэтому для метрик, измеряемых в млн, эффект переводим в млн: 200000 → 0,2.
+   Порог в 1000 нужен, чтобы не поделить повторно уже введённое в миллионах
+   значение («0,2» так и останется 0,2). Исходное число видно в подсказке. */
+const MLN_KR = new Set([...LIVE_METRICS,...SHEET_METRICS]
+  .filter(m=>m.display==='mln' || /млн/i.test(m.unit||''))
+  .map(m=>m.kr));
+
+function parseNum(s){
+  let v=String(s==null?'':s).replace(/[\s  ]/g,'');
+  if(!v) return null;
+  if(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(v)) v=v.replace(/,/g,'');  // 1,200,000.5
+  else v=v.replace(',','.');                                        // 1,5 → 1.5
+  const n=parseFloat(v);
+  return isNaN(n)?null:n;
+}
+function effectNum(t){
+  const n=parseNum(t.effect);
+  if(n==null) return null;
+  return (MLN_KR.has(t._kr) && Math.abs(n)>=1000) ? n/1e6 : n;
+}
+function effectCell(t){
+  if(t.effect==null || String(t.effect).trim()==='') return '<span class="dt none">—</span>';
+  const n=parseNum(t.effect);
+  if(n==null) return esc(t.effect);                       // не число — как есть
+  const isMln = MLN_KR.has(t._kr);                        // метрика мерится в млн
+  const conv  = isMln && Math.abs(n)>=1000;               // ...а введено в штуках
+  const val   = conv ? n/1e6 : n;
+  const txt   = val.toLocaleString('ru-RU',{maximumFractionDigits:isMln?3:2});
+  // «млн» ставим у всех строк показателя, а не только у пересчитанных —
+  // иначе в одной колонке рядом «0,2 млн» и «0,5», и не понять, одна ли единица
+  const tip = conv ? ` data-tip="В Jira: ${n.toLocaleString('ru-RU')} — переведено в млн"`
+            : isMln ? ' data-tip="В Jira значение уже в млн — оставлено как есть"' : '';
+  return `<span${tip}>${txt}${isMln?' млн':''}</span>`;
+}
+
+function sortRows(rows){
+  const c=tSort.col, dir=tSort.dir;
+  const val=t=>{
+    if(c==='due') { const d=endDate(t); return d?d.getTime():8.64e15; }   // без срока — в конец
+    if(c==='effect'){ const n=effectNum(t); return n==null?-Infinity:n; }
+    if(c==='labels') return (t.labels||[]).join(',');
+    return (t[c]||'').toString().toLowerCase();
+  };
+  return rows.slice().sort((a,b)=>{const x=val(a),y=val(b);
+    if(x<y)return -1*dir; if(x>y)return 1*dir; return 0;});
+}
+
+function dateCell(s,t){
+  if(!s) return '<span class="dt none">—</span>';
+  const d=pdate(s); if(!d) return esc(s);
+  const txt=d.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit',year:'2-digit'});
+  if(t.done) return `<span class="dt">${txt}</span>`;
+  const left=Math.round((d-today())/864e5);
+  const cls = left<0 ? 'over' : (left<=CONFIG.soonDays?'soon':'');
+  const hint = left<0 ? ` data-tip="Просрочено на ${Math.abs(left)} дн."`
+             : left<=CONFIG.soonDays ? ` data-tip="Осталось ${left} дн."` : '';
+  return `<span class="dt ${cls}"${hint}>${txt}</span>`;
+}
+function statusPill(t){
+  const s=t.status||'—';
+  const cls = t.done ? 'done' : /progress|dev|review|accept|test/i.test(s) ? 'prog' : '';
+  return `<span class="pill st ${cls}">${esc(s)}</span>`;
+}
+function prioPill(p){
+  if(!p) return '<span class="dt none">—</span>';
+  const hi=/blocker|critical|highest|high|критич|блок|высок/i.test(p)?' hi':'';
+  return `<span class="pill pr${hi}">${esc(p)}</span>`;
+}
+
+function renderTasks(){
+  const box=document.getElementById('tasks');
+  if(!selKR){ box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+
+  const all=[...LIVE_METRICS,...SHEET_METRICS];
+  const m=all.find(x=>x.kr===selKR);
+  document.getElementById('tTitle').textContent=`${selKR} · ${m?m.name:''} — задачи`;
+
+  const body=document.getElementById('tBody');
+  const sub=document.getElementById('tSub');
+
+  if(tasksState==='loading'){
+    sub.textContent='';
+    body.innerHTML='<div class="tstate">Тяну эпики из Jira…</div>'; return;
+  }
+  if(tasksState==='error'||tasksState==='idle'){
+    sub.textContent='';
+    body.innerHTML=`<div class="tstate err"><b>Задачи ещё не выгружены.</b> ${esc(tasksError||'')}<br><br>
+      Открывай дашборд через <code>Дашборд OKR.app</code> — он лежит в этой же папке и сам обновляет задачи перед открытием.<br><br>
+      Сейчас страница открыта напрямую, поэтому обновиться было некому. Закрой её и запусти приложение.<br>
+      Обновить вручную: <code>обновление задач</code></div>`;
+    return;
+  }
+
+  const mine=tasksFor(selKR);
+  const rows=sortRows(tScope==='month'?mine.filter(inMonth):mine);
+  const nMonth=mine.filter(inMonth).length;
+  const overdue=mine.filter(t=>!t.done && daysLeft(t)!=null && daysLeft(t)<0).length;
+  const noDate=mine.filter(t=>!t.done && endDate(t)==null).length;
+
+  // сумма эффекта по тому, что сейчас в таблице — видно, насколько задачи
+  // вообще закрывают план (единица одна: все строки под одним показателем)
+  const effs=rows.map(effectNum).filter(v=>v!=null);
+  const effSum=effs.reduce((a,b)=>a+b,0);
+  const mlnKR=MLN_KR.has(selKR);
+  const effVal=effs.length
+    ? `${effSum.toLocaleString('ru-RU',{maximumFractionDigits:mlnKR?3:2})}${mlnKR?' млн':''}`
+    : null;
+  const effNote=(effs.length && effs.length<rows.length)
+    ? ` заполнен у ${effs.length} из ${rows.length}` : '';
+
+  sub.innerHTML=`Связь по полю Jira «ключевая метрика» · всего ${mine.length} · `
+    +`в течение месяца ${nMonth}`
+    +(overdue?` · <b style="color:var(--red)">просрочено ${overdue}</b>`:'')
+    +(noDate?` · без срока ${noDate}`:'')
+    +` · данные на ${tasksMeta?tasksMeta.loadedAt:'—'}`
+    +(tasksMeta&&tasksMeta.src?` (${tasksMeta.src})`:'')
+    +((tasksMeta&&tasksMeta.ageH!=null&&tasksMeta.ageH>24)
+       ? ` · <b style="color:var(--red)">выгрузке ${Math.floor(tasksMeta.ageH/24)} дн. — автообновление не отработало</b>`:'')
+    // сумма эффекта — отдельной строкой: это главное число блока, в общей
+    // ленте через «·» оно терялось
+    +(effVal?`<div class="effsum">Сумма эффекта: <b>${effVal}</b>${
+        effNote?`<span class="note">${effNote}</span>`:''}</div>`:'');
+
+  if(!rows.length){
+    body.innerHTML=`<div class="tstate">${mine.length
+      ? 'Под этот показатель есть эпики, но ни один не завершается в ближайшие '+CONFIG.soonDays+' дней. Переключи на «Все».'
+      : 'Ни один эпик в Jira не привязан к этому показателю — поле «ключевая метрика» у эпиков не заполнено или заполнено другим текстом.'}</div>`
+      +unmappedHtml();
+    return;
+  }
+
+  const arrow=k=>tSort.col===k?`<span class="ar">${tSort.dir>0?'▲':'▼'}</span>`:'';
+  const head=COLS.map(c=>{
+    const sk=(c.k==='plan_end'||c.k==='duedate')?'due':c.k;
+    return `<th data-sort="${sk}">${c.t} ${arrow(sk)}</th>`;
+  }).join('');
+
+  const trs=rows.map(t=>`<tr>
+    <td class="nm">${esc(t.summary)}</td>
+    <td><span class="jk">${esc(t.key)} ↗</span></td>
+    <td>${t.epic_type?esc(t.epic_type):'<span class="dt none">—</span>'}</td>
+    <td>${prioPill(t.priority)}</td>
+    <td>${dateCell(t.plan_end,t)}</td>
+    <td>${dateCell(t.duedate,t)}</td>
+    <td class="eff">${effectCell(t)}</td>
+    <td>${statusPill(t)}</td>
+    <td>${(t.labels||[]).length?t.labels.map(l=>`<span class="pill lb">${esc(l)}</span>`).join(''):'<span class="dt none">—</span>'}</td>
+  </tr>`).join('');
+
+  body.innerHTML=`<div class="scrollx"><table class="tt">
+    <thead><tr>${head}</tr></thead><tbody>${trs}</tbody></table></div>`+unmappedHtml();
+}
+
+/* честный хвост: что в Jira есть, но ни к какому KR не привязалось */
+function unmappedHtml(){
+  if(!TASKS) return '';
+  const noField=TASKS.filter(t=>!t.metric).length;
+  const bad=[...new Set(TASKS.filter(t=>t.metric&&!t._kr).map(t=>t.metric))];
+  const parts=[];
+  if(noField) parts.push(`эпиков без заполненного поля «ключевая метрика»: <b>${noField}</b>`);
+  if(bad.length) parts.push(`в Jira есть значения, не привязанные ни к одному KR: ${bad.map(v=>`«${esc(v)}»`).join(', ')}`);
+  if(!parts.length) return '';
+  return `<div class="unmapped">${parts.join(' · ')}<br>Чтобы такой эпик попал в список — либо команда заполняет поле, либо слово из него добавляется в <code>KR_MATCH</code> в коде дашборда.</div>`;
+}
+
+/* ---- клики ---- */
+document.getElementById('grid').addEventListener('click',e=>{
+  const c=e.target.closest('.card[data-kr]'); if(!c)return;
+  const kr=c.dataset.kr;
+  selKR=(selKR===kr)?null:kr;
+  render(); renderTasks();
+  if(selKR){
+    loadTasks(false);
+    document.getElementById('tasks').scrollIntoView({behavior:'smooth',block:'nearest'});
+  }
+});
+document.getElementById('tScope').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b)return;
+  tScope=b.dataset.s;
+  document.querySelectorAll('#tScope button').forEach(x=>x.classList.toggle('active',x===b));
+  renderTasks();
+});
+document.getElementById('tClose').addEventListener('click',()=>{ selKR=null; render(); renderTasks(); });
+document.getElementById('tReload').addEventListener('click',()=>loadTasks(true));
+document.getElementById('tBody').addEventListener('click',e=>{
+  const th=e.target.closest('th[data-sort]'); if(!th)return;
+  const k=th.dataset.sort;
+  tSort = (tSort.col===k) ? {col:k,dir:-tSort.dir} : {col:k,dir:1};
+  renderTasks();
+});
+
+/* ============================================================
+   TABLEAU EMBEDDING + DATA READ
+   ============================================================ */
+const dbg=(t)=>{};   // в демо диагностики нет
+function banner(cls,msg){const b=document.getElementById('banner');b.className='banner '+cls;b.innerHTML=msg;}
+
+let vizEl=null, TBMOD=null;
+
+async function initTableau(){
+  // подгружаем Embedding API v3 с самого сервера Tableau
+  const apiUrl=CONFIG.tableauServer+'/javascripts/api/tableau.embedding.3.latest.min.js';
+  try{
+    TBMOD=await import(apiUrl);
+  }catch(err){
+    banner('warn','⚠ Не удалось загрузить Tableau API (нет доступа к серверу или не залогинен). Показаны сохранённые данные по срезам. Открой файл на машине в демо-сети, залогиненным в tableau.holonet.far.');
+    dbg('Ошибка загрузки '+apiUrl+'\n'+err);
+    renderProjFilter(); render();
+    return;
+  }
+  vizEl=document.createElement('tableau-viz');
+  vizEl.setAttribute('src',CONFIG.tableauServer+CONFIG.viewPath);
+  vizEl.setAttribute('toolbar','bottom');
+  vizEl.setAttribute('hide-tabs','');
+  vizEl.style.height='560px';
+  vizEl.addEventListener('firstinteractive',onVizReady);
+  document.getElementById('tabwrap').appendChild(vizEl);
+  banner('warn','Подключаюсь к Tableau… если попросит — авторизуйся в окне ниже.');
+}
+
+async function onVizReady(){
+  try{
+    const wb=vizEl.workbook;
+    const sheet=wb.activeSheet;
+    let worksheets=[];
+    if(sheet.sheetType==='dashboard') worksheets=sheet.worksheets;
+    else worksheets=[sheet];
+    let log='Лист (View): '+sheet.name+'\nWorksheets на дашборде:\n';
+    // Лист выбирается ПО СОДЕРЖИМОМУ, а не по имени: берём тот, где больше
+    // распознанных метрик, есть период и больше строк. Раньше жёсткое имя
+    // CONFIG.dataSheet перебивало всё, и если так назван, скажем, лист
+    // с одним графиком — факт молча уезжал в сохранённый снимок.
+    let chosen=null, chosenCols=null, chosenData=null, bestScore=-1;
+    for(const ws of worksheets){
+      let dt;
+      try{ dt=await ws.getSummaryDataAsync({maxRows:5000,ignoreSelection:true}); }
+      catch(e){ log+=`  • ${ws.name}: (нет summary data)\n`; continue; }
+      const cols=dt.columns.map(c=>c.fieldName);
+      const hasPeriod=cols.some(c=>CONFIG.fields.period.test(c));
+      const nMetric=['mau','sticky','depth','time'].filter(k=>cols.some(c=>CONFIG.fields[k].test(c))).length
+                    + (cols.some(c=>/measure\s*values/i.test(c))?4:0);
+      const rows=(dt.data||[]).length;
+      let score = hasPeriod ? (100*nMetric + Math.min(rows,50)) : -1;
+      if(CONFIG.dataSheet && ws.name===CONFIG.dataSheet && score>0) score+=10;  // имя — подсказка, не приказ
+      log+=`  • ${ws.name}: строк ${rows}, метрик ${nMetric}, период ${hasPeriod?'есть':'нет'}, вес ${score} [${cols.join(', ')}]\n`;
+      if(score>bestScore && score>0){ bestScore=score; chosen=ws; chosenCols=dt.columns; chosenData=dt; }
+    }
+    log+=chosen?`\n→ Выбран лист: ${chosen.name} (вес ${bestScore})\n`:'\n→ Подходящий лист не найден\n';
+    dbg(log);
+    if(!chosen){ banner('warn','⚠ Tableau подключён, но не распознал лист с нужными полями автоматически. Ничего вписывать самому не нужно — раскрой блок «Диагностика» внизу, нажми «Скопировать диагностику» и пришли текст в чат, маппинг настрою я. Пока показаны сохранённые данные по срезам.'); renderProjFilter(); render(); return; }
+    // снять фильтр project_name в самом Tableau, чтобы прочитать данные по ВСЕМ срезам
+    try{ if(TBMOD&&TBMOD.FilterUpdateType) await chosen.applyFilterAsync('project_name',[],TBMOD.FilterUpdateType.All); }catch(e){}
+    try{ chosenData=await chosen.getSummaryDataAsync({maxRows:5000,ignoreSelection:true}); chosenCols=chosenData.columns; }catch(e){}
+    parseLive(chosenCols,chosenData);
+    liveConnected=true;
+    // даты данных из листа Footnote (Date_Census / Date_Telemetry / Current_Month)
+    try{
+      const fw=worksheets.find(w=>/footnote/i.test(w.name));
+      if(fw){ const fd=await fw.getSummaryDataAsync({maxRows:5,ignoreSelection:true});
+        const fc=fd.columns.map(c=>c.fieldName);
+        const gi=rx=>fc.findIndex(n=>rx.test(n)); const r0=fd.data[0]||[];
+        const val=i=>(i>=0&&r0[i])?(r0[i].formattedValue||r0[i].value):null;
+        dataDates={ms:val(gi(/census/i)), ya:val(gi(/telemetry|метрик/i)), month:val(gi(/current.?month|month/i))};
+      }
+    }catch(e){}
+    if(LIVE&&LIVE.diag) dbg(log+'\n— Срезы в данных: '+JSON.stringify(LIVE.projects)
+      +'\n— Measure Names: '+JSON.stringify(LIVE.diag.measureNames)
+      +'\n— Распознано: '+JSON.stringify(LIVE.diag.mapped));
+    // Проверяем, что данные реально прочитались по нужному срезу. Подключение
+    // само по себе ещё не значит, что факт живой — при пустом разборе карточки
+    // молча показывали бы сохранённый снимок с пометкой «live».
+    const sc=selProjects[0]||CONFIG.planScope;
+    const got=(LIVE&&LIVE.byMonth[sc])?LIVE.byMonth[sc]:null;
+    const cnt=k=>got&&got[k]?got[k].filter(v=>v!=null).length:0;
+    const total=cnt('mau')+cnt('sticky')+cnt('depth')+cnt('time');
+    if(total===0){
+      banner('warn','⚠ Tableau подключён, лист «'+chosen.name+'» прочитан, но по срезу «'+sc+'» ни одного месяца распознать не удалось — показан сохранённый снимок. Раскрой «Диагностику» внизу, нажми «Скопировать» и пришли текст в чат.');
+    } else {
+      banner('ok','✓ Tableau подключён — факт живой из листа «'+chosen.name+'» (месяцев прочитано: MAU '+cnt('mau')+', Sticky '+cnt('sticky')+', Глубина '+cnt('depth')+', TimeSpent '+cnt('time')+').');
+    }
+    renderProjFilter(); render();
+    applyTableauFilter();
+  }catch(err){
+    banner('warn','⚠ Tableau подключён, но чтение данных не удалось — показаны сохранённые данные. Раскрой «Диагностику», нажми «Скопировать» и пришли текст в чат — разберусь.');
+    dbg('Ошибка чтения: '+err+'\n'+(err.stack||''));
+    renderProjFilter(); render();
+  }
+}
+
+function colIdx(columns,rx){const i=columns.findIndex(c=>rx.test(c.fieldName));return i;}
+function parseTime(cell){ // -> минуты
+  const fv=cell.formattedValue, v=cell.value;
+  if(typeof fv==='string'&&fv.includes(':')){           // "00:04:35" / "04:35"
+    const p=fv.trim().split(':').map(x=>parseFloat(x)||0);
+    return p.length===3 ? p[0]*60+p[1]+p[2]/60 : p[0]+p[1]/60;
+  }
+  let n=(typeof v==='number')?v:parseFloat(String(v||'').replace(',','.'));
+  if(isNaN(n)) return null;
+  if(n<1)  return n*1440;   // доля суток -> минуты (00:04:35 = 0.00318 сут)
+  if(n>60) return n/60;     // секунды -> минуты
+  return n;                 // уже минуты
+}
+function monthIndex(cell){
+  const fv=(cell.formattedValue||cell.value||'').toString().toLowerCase();
+  const map=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
+  for(let i=0;i<12;i++) if(fv.includes(map[i])) return i;
+  const d=new Date(cell.value); if(!isNaN(d)) return d.getMonth();
+  return -1;
+}
+function parseLive(columns,dt){
+  const iPer=colIdx(columns,CONFIG.fields.period);
+  const iPr=colIdx(columns,CONFIG.fields.project);
+  const iMN=columns.findIndex(c=>/measure\s*names/i.test(c.fieldName));
+  const iMV=columns.findIndex(c=>/measure\s*values/i.test(c.fieldName));
+  const byMonth={}, projSet=new Set();
+  const ensure=p=>(byMonth[p]=byMonth[p]||{mau:Array(12).fill(null),sticky:Array(12).fill(null),depth:Array(12).fill(null),time:Array(12).fill(null)});
+  const num=c=>{const v=c.value; if(v==null||v==='')return null; const n=typeof v==='number'?v:parseFloat(String(v).replace(/\s/g,'').replace(',','.')); return isNaN(n)?null:n;};
+  const keyOf=name=>{const s=(name||'')+''; if(CONFIG.fields.mau.test(s))return'mau'; if(CONFIG.fields.sticky.test(s))return'sticky'; if(CONFIG.fields.depth.test(s))return'depth'; if(CONFIG.fields.time.test(s))return'time'; return null;};
+  const seenMN=new Set(), mapMN={};
+
+  if(iMN>=0 && iMV>=0){
+    // свёртка Measure Names / Measure Values: одна строка = (месяц, срез, имя метрики, значение)
+    for(const row of dt.data){
+      const mi=iPer>=0?monthIndex(row[iPer]):-1; if(mi<0)continue;
+      const proj=iPr>=0?(row[iPr].formattedValue||row[iPr].value):'(все)'; projSet.add(proj); ensure(proj);
+      const nm=(row[iMN].formattedValue||row[iMN].value||'')+''; seenMN.add(nm);
+      const key=keyOf(nm); if(!key)continue; mapMN[nm]=key;
+      if(key==='time'){ byMonth[proj].time[mi]=parseTime(row[iMV]); }
+      else { let val=num(row[iMV]); if(key==='sticky'&&val!=null&&val<1) val*=100; byMonth[proj][key][mi]=val; }
+    }
+  } else {
+    // широкий формат: отдельные колонки на метрику
+    const iM=colIdx(columns,CONFIG.fields.mau), iS=colIdx(columns,CONFIG.fields.sticky),
+          iD=colIdx(columns,CONFIG.fields.depth), iT=colIdx(columns,CONFIG.fields.time);
+    for(const row of dt.data){
+      const mi=iPer>=0?monthIndex(row[iPer]):-1; if(mi<0)continue;
+      const proj=iPr>=0?(row[iPr].formattedValue||row[iPr].value):'(все)'; projSet.add(proj); ensure(proj);
+      if(iM>=0&&row[iM]) byMonth[proj].mau[mi]=num(row[iM]);
+      if(iS>=0&&row[iS]){let s=num(row[iS]); if(s!=null&&s<1)s*=100; byMonth[proj].sticky[mi]=s;}
+      if(iD>=0&&row[iD]) byMonth[proj].depth[mi]=num(row[iD]);
+      if(iT>=0&&row[iT]) byMonth[proj].time[mi]=parseTime(row[iT]);
+    }
+  }
+  LIVE={projects:[...projSet],byMonth,diag:{measureNames:[...seenMN],mapped:mapMN}};
+  // если выбранного среза нет в данных — выбрать плановый или первый
+  // Срез сбрасываем, ТОЛЬКО если выбранного действительно нет в данных
+  // (сравнение мягкое). Иначе из-за лишнего пробела в имени от Tableau
+  // дашборд молча уезжал на первый попавшийся срез вместо планового.
+  if(!selProjects.some(p=>pickByScope(byMonth,p))){
+    selProjects=[ findScope(LIVE.projects, CONFIG.planScope)
+               || LIVE.projects.find(p=>/wo\s*mail/i.test(p) && /eda|еда/i.test(p))
+               || LIVE.projects[0] ];
+  }
+}
+
+async function applyTableauFilter(){
+  if(!liveConnected||!vizEl||!TBMOD)return;
+  try{
+    const sheet=vizEl.workbook.activeSheet;
+    const wss=sheet.sheetType==='dashboard'?sheet.worksheets:[sheet];
+    for(const ws of wss){
+      try{ await ws.applyFilterAsync('project_name',selProjects,TBMOD.FilterUpdateType.Replace); }catch(e){}
+    }
+  }catch(e){}
+}
+
+/* ---- мгновенные подсказки (без задержки нативного title) ---- */
+const TIP=document.getElementById('tip');
+document.addEventListener('mousemove',e=>{
+  const el=(e.target&&e.target.closest)?e.target.closest('[data-tip]'):null;
+  if(el){
+    TIP.textContent=el.getAttribute('data-tip');
+    TIP.classList.add('show');
+    let x=e.clientX+14, y=e.clientY+16;
+    if(x+TIP.offsetWidth>window.innerWidth-8) x=e.clientX-TIP.offsetWidth-14;
+    if(y+TIP.offsetHeight>window.innerHeight-8) y=e.clientY-TIP.offsetHeight-16;
+    TIP.style.left=x+'px'; TIP.style.top=y+'px';
+  } else TIP.classList.remove('show');
+},{passive:true});
+
+/* ---- рассылка для продактов ---- */
+function deltaArrow(c){
+  const v=c.fP.map(x=>x.val); const fi=lastIdx(v); if(fi<1)return'';
+  let pi=-1; for(let i=fi-1;i>=0;i--){if(v[i]!=null){pi=i;break;}}
+  if(pi<0)return''; if(v[fi]>v[pi])return' ↑'; if(v[fi]<v[pi])return' ↓'; return' →';
+}
+function emo(s){return s==='green'?'🟢':s==='amber'?'🟡':s==='red'?'🔴':'⚪️';}
+function mLine(m,c){
+  const owner=m.owner;
+  if(c.pct==null){
+    const reason = c.planApplies ? 'нет данных' : 'план под другой срез';
+    const f = c.factV!=null ? `факт ${fmtVal(c.factV,m)}${unitLabel(m)}` : '';
+    return `• ${m.kr} ${m.name}: ${f?f+' ':''}(${reason}) · ${owner}`;
+  }
+  return `• ${m.kr} ${m.name}: ${fmtVal(c.factV,m)} / ${fmtVal(c.planV,m)}${unitLabel(m)} — ${c.pct}%${deltaArrow(c)} · ${owner}`;
+}
+function genNewsletter(){
+  const all=[...LIVE_METRICS.map(m=>({m,live:true})),...SHEET_METRICS.map(m=>({m,live:false}))];
+  const rows=all.map(x=>{const c=buildMetric(x.m,x.live);return {m:x.m,c,s:status(c.pct)};});
+  const reds=rows.filter(r=>r.s==='red'), ambers=rows.filter(r=>r.s==='amber'),
+        greens=rows.filter(r=>r.s==='green'), nopct=rows.filter(r=>r.c.pct==null);
+  const dev=r=>r.c.pct!=null?(r.c.pct-100):null;
+  const periodWord = period==='quarter'?'квартал':'месяц';
+  const src = liveConnected
+    ? `живые данные Tableau${dataDates?` (перепись Республики ${dataDates.ms||'—'}, Метрика ${dataDates.ya||'—'})`:''}`
+    : `снимок на ${CONFIG.snapshotDate}`;
+  const L=[];
+  L.push(`📊 OKR Портала — статус (${periodWord})`);
+  L.push(`🔎 Срез: ${selProjects[0]} · 📡 ${src}`);
+  L.push('');
+  L.push(`Итог: 🟢 ${greens.length} в таргете · 🟡 ${ambers.length} под риском · 🔴 ${reds.length} отстают`);
+  if(reds.length){ L.push(''); L.push('🔴 Отстают (<95% плана)');
+    reds.sort((a,b)=>(dev(a)??0)-(dev(b)??0)).forEach(r=>L.push(mLine(r.m,r.c))); }
+  if(ambers.length){ L.push(''); L.push('🟡 Под риском (95–99%)');
+    ambers.forEach(r=>L.push(mLine(r.m,r.c))); }
+  if(greens.length){ L.push(''); L.push('🟢 В таргете (≥100%)');
+    greens.sort((a,b)=>(dev(b)??0)-(dev(a)??0)).forEach(r=>L.push(mLine(r.m,r.c))); }
+  if(nopct.length){ L.push(''); L.push('ℹ️ Без оценки % (план задан под другой срез / нет данных)');
+    nopct.forEach(r=>L.push(mLine(r.m,r.c))); }
+  // фокус недели
+  L.push('');
+  const worst=reds.slice().sort((a,b)=>(dev(a)??0)-(dev(b)??0))[0];
+  const best=greens.slice().sort((a,b)=>(dev(b)??0)-(dev(a)??0))[0];
+  if(best) L.push(`🏆 Лидер: ${best.m.kr} ${best.m.name} (+${dev(best)}% к плану, ${best.m.owner})`);
+  if(worst) L.push(`⚠️ Главный риск: ${worst.m.kr} ${worst.m.name} (${dev(worst)}%, ${worst.m.owner})`);
+  L.push('');
+  L.push('📌 От каждого по красной метрике — план догона и срок к пятнице. Вопросы — в тред.');
+  return L.join('\n');
+}
+const MAIL=document.getElementById('mailModal');
+document.getElementById('genMail').addEventListener('click',()=>{
+  document.getElementById('mailText').value=genNewsletter();
+  MAIL.classList.add('show');
+});
+document.getElementById('mailClose').addEventListener('click',()=>MAIL.classList.remove('show'));
+MAIL.addEventListener('click',e=>{ if(e.target===MAIL) MAIL.classList.remove('show'); });
+document.getElementById('mailCopy').addEventListener('click',async()=>{
+  const ta=document.getElementById('mailText'); ta.select();
+  try{ await navigator.clipboard.writeText(ta.value); }catch(e){ try{document.execCommand('copy');}catch(_){} }
+  const b=document.getElementById('mailCopy'); b.textContent='Скопировано ✓';
+  setTimeout(()=>b.textContent='Скопировать',1500);
+});
+
+
+const OBJECTIVES=[
+{id:'OKR1',name:'Расширить аудиторию цифрового портала',color:'#3b6fd8',krs:['KR1.1','KR1.2','KR1.3','KR1.4','KR1.5']},
+{id:'OKR2',name:'Сделать подборки интереснее читателям',color:'#1f9d8a',krs:['KR2.1','KR2.2','KR2.3']},
+{id:'OKR3',name:'Развить партнёрские форматы',color:'#8a5cd6',krs:['KR3.1','KR3.2']}];
+const GOAL_ONLY=[{kr:'KR3.1',name:'Повторное размещение партнёров',owner:'Команда Орбита',team:'Орбита',target:'37%'}];
+const TEAM_KR={}, TEAM_ORDER=[];
+const teamOf=proj=>({DSTAR:'Спектр',FLEET:'Орбита',JAWA:'Линза',HUTT:'Комета',MOS:'Пульс'}[proj]||'Навигатор');
+function krInfo(kr){
+  const m=[...LIVE_METRICS,...SHEET_METRICS].find(x=>x.kr===kr);
+  if(m) return {kr, name:m.name, owner:m.owner, team:m.team, metric:m, live:LIVE_METRICS.includes(m)};
+  const g=GOAL_ONLY.find(x=>x.kr===kr);
+  return g ? {...g, metric:null} : {kr, name:kr, owner:'—', team:'—', metric:null};
+}
+const objOf = kr => OBJECTIVES.find(o=>o.krs.includes(kr)) || null;
+
+let HYEAR = '2026';
+let UNLINKED = {FLEET:{'2026-08':11,'2026-10':18},JAWA:{'2026-07':17,'2026-11':23}};
+let hPeriod = 'Q'+(CUR_Q+1);    // Q1..Q4 | year
+let selTeam = null;             // фильтр пирамиды по команде
+const openRows = new Set();     // раскрытые строки пирамиды
+
+function hMonths(){
+  if(hPeriod==='year') return Array.from({length:12},(_,i)=>`${HYEAR}-${String(i+1).padStart(2,'0')}`);
+  const q=+hPeriod.slice(1)-1;
+  return [1,2,3].map(i=>`${HYEAR}-${String(q*3+i).padStart(2,'0')}`);
+}
+function hLabel(){ return hPeriod==='year' ? `${HYEAR} год` : `${hPeriod} ${HYEAR}`; }
+function sumH(obj,months){ if(!obj) return 0; let s=0; for(const k of months) s+=obj[k]||0; return s; }
+const hIn  = t => sumH(t.hours, hMonths());
+const hYTD = t => sumH(t.hours, Array.from({length:12},(_,i)=>`${HYEAR}-${String(i+1).padStart(2,'0')}`));
+function fmtH(h){
+  if(!h) return '0 ч';
+  return (h<10 ? h.toLocaleString('ru-RU',{maximumFractionDigits:1}) : Math.round(h).toLocaleString('ru-RU'))+' ч';
+}
+const pctOf = (a,b) => b ? Math.round(a/b*100) : 0;
+
+/* часы мимо эпиков: [{key, team, h}] за период */
+function unlinkedRows(){
+  const ms=hMonths();
+  return Object.entries(UNLINKED).map(([k,v])=>{
+    const [proj,rep]=k.split(':');
+    return {key:k, proj, rep:rep||'', team:teamOf(proj,rep), h:sumH(v,ms)};
+  }).filter(r=>r.h>0);
+}
+
+/* все корзины часов за период — общая база для пирамиды и усилий команд */
+function hoursModel(){
+  const eps=(TASKS||[]).filter(t=>!selTeam||t._team===selTeam);
+  const byKR={}, outside={};
+  for(const t of eps){
+    const h=hIn(t);
+    if(t._kr && objOf(t._kr)) (byKR[t._kr]=byKR[t._kr]||[]).push({t,h});
+    else { const g=(t.metric||'').trim()||'(поле «Ключевая метрика» пустое)'; (outside[g]=outside[g]||[]).push({t,h}); }
+  }
+  const un=unlinkedRows().filter(r=>!selTeam||r.team===selTeam);
+  const sum=a=>a.reduce((s,x)=>s+x.h,0);
+  const tKR=Object.values(byKR).reduce((s,a)=>s+sum(a),0);
+  const tOut=Object.values(outside).reduce((s,a)=>s+sum(a),0);
+  const tUn=sum(un);
+  return {byKR,outside,un,tKR,tOut,tUn,total:tKR+tOut+tUn,sum};
+}
+
+function hPeriodCtl(){
+  const el=document.getElementById('hPeriod'); if(!el) return;
+  const opts=[...QNAMES.map((q,i)=>({k:q,t:q+(i===CUR_Q?' · тек.':''),dis:i>CUR_Q})),{k:'year',t:'Год'}];
+  el.innerHTML=opts.map(o=>`<button data-h="${o.k}" class="${o.k===hPeriod?'active':''}"${o.dis?' disabled':''}
+    data-tip="${o.k==='year'?'Все часы с 1 января '+HYEAR:'Часы за '+o.k+' '+HYEAR}">${o.t}</button>`).join('');
+}
+
+function epTable(items){
+  const sorted=items.slice().sort((a,b)=>b.h-a.h || hYTD(b.t)-hYTD(a.t));
+  const withH=sorted.filter(x=>x.h>0), noH=sorted.filter(x=>x.h<=0);
+  const show=[...withH, ...noH.slice(0, Math.max(0, 12-withH.length))];
+  const rest=sorted.length-show.length;
+  const trs=show.map(({t,h})=>`<tr${h?'':' style="opacity:.6"'}>
+    <td class="nm">${esc(t.summary)}</td>
+    <td><span class="jk">${esc(t.key)} ↗</span></td>
+    <td>${esc(t._team)}</td>
+    <td>${statusPill(t)}</td>
+    <td style="text-align:right"><b>${fmtH(h)}</b></td>
+    <td style="text-align:right">${fmtH(hYTD(t))}</td>
+    <td>${t.kids?`${t.kids_done||0}/${t.kids}`:'<span class="dt none">—</span>'}</td>
+    <td>${dateCell(t.plan_end||t.duedate,t)}</td>
+  </tr>`).join('');
+  return `<div class="scrollx"><table class="tt"><thead><tr>
+      <th>Эпик</th><th>Ключ</th><th>Команда</th><th>Статус</th>
+      <th style="text-align:right">Часы, ${hLabel()}</th><th style="text-align:right">С начала года</th>
+      <th data-tip="Закрыто задач / всего задач в эпике">Задачи</th><th>Срок</th></tr></thead>
+    <tbody>${trs}</tbody></table></div>`
+    +(rest>0?`<div class="more">+ ещё ${rest} эпиков без часов за ${hLabel()}: ${noH.slice(show.length-withH.length).slice(0,15).map(x=>esc(x.t.key)).join(', ')}${rest>15?'…':''}</div>`:'');
+}
+
+function pkrRow(id,{kid,name,sub,pctHtml,count,h,maxH,cls,body}){
+  const open=openRows.has(id);
+  return `<div class="pkr${cls?' '+cls:''}" data-row="${esc(id)}">
+      <span class="car">${body?(open?'▾':'▸'):''}</span>
+      <span class="kid">${kid}</span>
+      <div><div class="kn">${name}</div>${sub?`<div class="ko">${sub}</div>`:''}</div>
+      <div>${pctHtml||''}</div>
+      <div class="kc">${count}</div>
+      <div class="kh"><b>${fmtH(h)}</b><div class="hbar"><i style="width:${maxH?Math.max(h?2:0,h/maxH*100):0}%"></i></div></div>
+    </div>${open&&body?`<div class="pep">${body}</div>`:''}`;
+}
+
+function renderPyramid(){
+  const box=document.getElementById('pyr'); if(!box) return;
+  hPeriodCtl();
+  const sub=document.getElementById('pyrSub');
+  if(!TASKS){ box.innerHTML='<div class="tstate">Задачи ещё не выгружены — пирамиде не из чего считать часы. Открой дашборд через <code>Дашборд OKR.app</code>.</div>'; sub.textContent=''; return; }
+  const M=hoursModel();
+  const curInPeriod=hMonths().includes(`${new Date().getFullYear()}-${String(CUR_M+1).padStart(2,'0')}`);
+  sub.innerHTML=`${hLabel()}${curInPeriod?' (текущий месяц ещё идёт)':''} · всего списано <b>${fmtH(M.total)}</b>: `
+    +`на цели OKR <b>${fmtH(M.tKR)}</b> (${pctOf(M.tKR,M.total)}%), на эпики вне OKR ${fmtH(M.tOut)} (${pctOf(M.tOut,M.total)}%), `
+    +`мимо эпиков ${fmtH(M.tUn)} (${pctOf(M.tUn,M.total)}%)`
+    +(selTeam?` · <b>только команда «${esc(selTeam)}»</b> <a href="#" id="clrTeam">сбросить</a>`:'');
+
+  const allKRh=OBJECTIVES.flatMap(o=>o.krs).map(kr=>M.sum(M.byKR[kr]||[]));
+  const maxKR=Math.max(1,...allKRh);
+  let html='';
+  for(const o of OBJECTIVES){
+    const oh=o.krs.reduce((s,kr)=>s+M.sum(M.byKR[kr]||[]),0);
+    const oe=o.krs.reduce((s,kr)=>s+(M.byKR[kr]||[]).length,0);
+    const rows=o.krs.map(kr=>{
+      const it=M.byKR[kr]||[], info=krInfo(kr), h=M.sum(it);
+      const active=it.filter(x=>x.h>0).length;
+      let pctHtml='<span class="pct none sm" data-tip="Факта по этой метрике в дашборде нет">нет факта</span>';
+      if(info.metric){ const c=buildMetric(info.metric,info.live); const s=status(c.pct);
+        pctHtml=`<span class="pct ${s} sm" data-tip="Выполнение плана, ${c.lab}">${c.pct!=null?c.pct+'%':'—'}</span>`; }
+      const cls=!it.length?'none':(!h?'idle':'');
+      return pkrRow(kr,{kid:kr,name:esc(info.name),sub:`${esc(info.owner)} · ${esc(info.team)}${info.target?' · цель: '+esc(info.target):''}`,
+        pctHtml, count: it.length?`эпиков ${it.length}, с часами ${active}`:'эпиков нет',
+        h, maxH:maxKR, cls, body: it.length?epTable(it):''});
+    }).join('');
+    html+=`<div class="pg"><div class="pgh" style="border-left:4px solid ${o.color}">
+        <div class="gid" style="color:${o.color}">${o.id}</div>
+        <div><div class="gname">${esc(o.name)}</div><div class="gmeta">${o.krs.length} KR · эпиков ${oe}</div></div>
+        <div class="gh"><b>${fmtH(oh)}</b><span>${pctOf(oh,M.total)}% всех часов</span>
+          <div class="hbar"><i style="width:${pctOf(oh,M.total)}%;background:${o.color}"></i></div></div>
+      </div>${rows}</div>`;
+  }
+  // вне OKR — по значению поля «ключевая метрика»
+  const outG=Object.entries(M.outside).map(([g,it])=>({g,it,h:M.sum(it)})).sort((a,b)=>b.h-a.h);
+  const maxOut=Math.max(1,...outG.map(x=>x.h));
+  html+=`<div class="pg pg-rest"><div class="pgh" style="border-left:4px solid #9aa4b2">
+      <div class="gid" style="color:#6b7686">вне</div>
+      <div><div class="gname">Эпики не привязаны к KR</div><div class="gmeta">Работоспособность, Деньги, регуляторка и эпики без «Ключевой метрики» — правила в <code>KR_MATCH</code></div></div>
+      <div class="gh"><b>${fmtH(M.tOut)}</b><span>${pctOf(M.tOut,M.total)}% всех часов</span>
+        <div class="hbar"><i style="width:${pctOf(M.tOut,M.total)}%;background:#9aa4b2"></i></div></div>
+    </div>${outG.map(x=>pkrRow('X:'+x.g,{kid:'—',name:esc(x.g),count:`эпиков ${x.it.length}, с часами ${x.it.filter(y=>y.h>0).length}`,
+      h:x.h,maxH:maxOut,body:epTable(x.it)})).join('')}</div>`;
+  // мимо эпиков — по командам
+  const unT={}; M.un.forEach(r=>{(unT[r.team]=unT[r.team]||[]).push(r);});
+  const unG=Object.entries(unT).map(([team,rs])=>({team,rs,h:rs.reduce((s,r)=>s+r.h,0)})).sort((a,b)=>b.h-a.h);
+  const maxUn=Math.max(1,...unG.map(x=>x.h));
+  html+=`<div class="pg pg-rest"><div class="pgh" style="border-left:4px solid #c9ced8">
+      <div class="gid" style="color:#6b7686">мимо</div>
+      <div><div class="gname">Часы мимо эпиков</div><div class="gmeta">Ворклоги на задачах без Epic Link — к целям не привязать никак</div></div>
+      <div class="gh"><b>${fmtH(M.tUn)}</b><span>${pctOf(M.tUn,M.total)}% всех часов</span>
+        <div class="hbar"><i style="width:${pctOf(M.tUn,M.total)}%;background:#c9ced8"></i></div></div>
+    </div>${unG.map(x=>pkrRow('U:'+x.team,{kid:'—',name:esc(x.team),count:x.rs.map(r=>r.rep?`HOLONET (${esc(r.rep)})`:esc(r.proj)).slice(0,3).join(', ')+(x.rs.length>3?'…':''),
+      h:x.h,maxH:maxUn,body:`<div class="more">${x.rs.sort((a,b)=>b.h-a.h).map(r=>`${r.rep?'HOLONET · '+esc(r.rep):esc(r.proj)}: <b>${fmtH(r.h)}</b>`).join(' · ')}</div>`})).join('')}</div>`;
+  box.innerHTML=html;
+}
+
+function renderEffort(){
+  const box=document.getElementById('eff'); if(!box) return;
+  if(!TASKS){ box.innerHTML='<div class="tstate">Нет выгрузки задач.</div>'; return; }
+  const save=selTeam; selTeam=null; const M=hoursModel(); selTeam=save;
+  const krList=OBJECTIVES.flatMap(o=>o.krs);
+  const agg={};   // team -> {kr:{}, out, un}
+  const A=t=>(agg[t]=agg[t]||{kr:{},out:0,un:0});
+  for(const kr of krList) for(const {t,h} of (M.byKR[kr]||[])) A(t._team).kr[kr]=(A(t._team).kr[kr]||0)+h;
+  for(const it of Object.values(M.outside)) for(const {t,h} of it) A(t._team).out+=h;
+  for(const r of M.un) A(r.team).un+=r.h;
+  const port={kr:{},out:0,un:0};
+  Object.values(agg).forEach(a=>{ for(const k in a.kr) port.kr[k]=(port.kr[k]||0)+a.kr[k]; port.out+=a.out; port.un+=a.un; });
+
+  const shade=(kr,i)=>{ const o=objOf(kr); return {c:o.color, op:1-0.13*i}; };
+  function bar(a){
+    const tot=Object.values(a.kr).reduce((s,v)=>s+v,0)+a.out+a.un;
+    if(!tot) return {tot,html:'<div class="stack"></div>'};
+    let segs='';
+    for(const o of OBJECTIVES) o.krs.forEach((kr,i)=>{
+      const h=a.kr[kr]||0; if(!h) return; const w=h/tot*100, sh=shade(kr,i);
+      segs+=`<span style="width:${w}%;background:${sh.c};opacity:${sh.op}" data-tip="${kr} ${esc(krInfo(kr).name)}: ${fmtH(h)} (${Math.round(w)}%)">${w>7?kr:''}</span>`;
+    });
+    if(a.out){ const w=a.out/tot*100; segs+=`<span style="width:${w}%;background:#9aa4b2" data-tip="Эпики вне OKR: ${fmtH(a.out)} (${Math.round(w)}%)">${w>9?'вне OKR':''}</span>`; }
+    if(a.un){ const w=a.un/tot*100; segs+=`<span class="loose" style="width:${w}%" data-tip="Мимо эпиков: ${fmtH(a.un)} (${Math.round(w)}%)">${w>9?'мимо эпиков':''}</span>`; }
+    return {tot,html:`<div class="stack">${segs}</div>`};
+  }
+  function mainGoal(team,a){
+    const tot=Object.values(a.kr).reduce((s,v)=>s+v,0)+a.out+a.un;
+    const top=Object.entries(a.kr).sort((x,y)=>y[1]-x[1])[0];
+    const okrShare=pctOf(Object.values(a.kr).reduce((s,v)=>s+v,0),tot);
+    let s=top?`Главная цель: <b>${top[0]} ${esc(krInfo(top[0]).name)}</b> — ${pctOf(top[1],tot)}%`:'<b style="color:var(--red)">На цели OKR часов нет</b>';
+    s+=`<br>на OKR ${okrShare}% · мимо эпиков ${pctOf(a.un,tot)}%`;
+    const decl=TEAM_KR[team];
+    if(decl){ const miss=decl.filter(kr=>!(a.kr[kr]>0));
+      if(miss.length) s+=`<br><span style="color:var(--amber)" data-tip="KR, за которые команда отвечает по составу команд, но часов на них за период нет">нет часов на свои: ${miss.join(', ')}</span>`; }
+    return s;
+  }
+  const teams=Object.keys(agg).sort((a,b)=>{const ia=TEAM_ORDER.indexOf(a),ib=TEAM_ORDER.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib);});
+  const pb=bar(port);
+  let html=`<div class="eff-row port"><div class="tn">Весь портфель<br><span class="ef">${fmtH(pb.tot)} · ${hLabel()}</span></div>${pb.html}<div class="ef">${mainGoal(null,port)}</div></div>`;
+  for(const team of teams){
+    const b=bar(agg[team]); if(!b.tot) continue;
+    html+=`<div class="eff-row${selTeam===team?' sel':''}" data-team="${esc(team)}" data-tip="Клик — показать в пирамиде только эпики этой команды">
+      <div class="tn"><b>${esc(team)}</b><br><span class="ef">${fmtH(b.tot)}</span></div>${b.html}<div class="ef">${mainGoal(team,agg[team])}</div></div>`;
+  }
+  box.innerHTML=html;
+  document.getElementById('effLegend').innerHTML=OBJECTIVES.map(o=>`<span><i style="background:${o.color}"></i>${o.id} (KR ${o.krs.map(k=>k.slice(2)).join(', ')})</span>`).join('')
+    +'<span><i style="background:#9aa4b2"></i>эпики вне OKR</span><span><i style="background:repeating-linear-gradient(45deg,#dfe3ea,#dfe3ea 3px,#eef1f5 3px,#eef1f5 6px)"></i>мимо эпиков</span>';
+}
+
+function renderGaps(){
+  const box=document.getElementById('gaps'); if(!box) return;
+  if(!TASKS){ box.innerHTML=''; return; }
+  const save=selTeam; selTeam=null; const M=hoursModel(); selTeam=save;
+  const cards=[];
+  for(const o of OBJECTIVES) for(const kr of o.krs){
+    const it=M.byKR[kr]||[], info=krInfo(kr), h=M.sum(it);
+    if(it.length && h>0) continue;
+    const mp=it.filter(x=>/^HOLONET-/.test(x.t.key)).length;
+    const why = !it.length
+      ? 'Ни одного эпика с этой «Ключевой метрикой» в Jira'
+      : `Эпиков ${it.length} (${it.map(x=>x.t.key).slice(0,4).join(', ')}${it.length>4?'…':''}), но за ${hLabel()} на них не списано ни часа`
+        +(mp===it.length?' — все в HOLONET, где ворклоги не ведут':'');
+    cards.push(`<div class="gap ${it.length?'amber':'red'}">
+      <div class="gk">${kr} · ${esc(info.name)} <span style="color:${o.color};font-weight:600">${o.id}</span></div>
+      <div class="gw">${why}</div>
+      <div class="gw" style="color:var(--muted)">${esc(info.owner)} · ${esc(info.team)}${info.target?' · цель: '+esc(info.target):''}</div></div>`);
+  }
+  const deadObj=OBJECTIVES.filter(o=>o.krs.every(kr=>!M.sum(M.byKR[kr]||[])));
+  box.innerHTML=(cards.length?`<div class="gaps">${cards.join('')}</div>`
+      :'<div class="tstate">У каждого KR есть эпики с часами за период.</div>')
+    +(deadObj.length?`<div class="hnote">⚠ Цель целиком без часов за ${hLabel()}: ${deadObj.map(o=>`<b>${o.id}</b> «${esc(o.name)}»`).join(', ')}</div>`:'')
+    +`<div class="hnote" style="background:#f4f5f7;color:var(--muted)">Связь эпика с KR — только по полю «Ключевая метрика». Пустое поле у ${(TASKS||[]).filter(t=>!t.metric).length} из ${TASKS.length} эпиков — часть «целей без задач» на деле может быть незаполненным полем.</div>`;
+}
+
+function renderHours(){ renderPyramid(); renderEffort(); renderGaps(); }
+
+document.getElementById('hPeriod').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-h]'); if(!b||b.disabled) return;
+  hPeriod=b.dataset.h; renderHours(); renderTasks();
+});
+document.getElementById('pyr').addEventListener('click',e=>{
+  if(e.target.closest('a')) return;
+  const r=e.target.closest('.pkr[data-row]'); if(!r) return;
+  const id=r.dataset.row; openRows.has(id)?openRows.delete(id):openRows.add(id);
+  renderPyramid();
+});
+document.getElementById('pyrSub').addEventListener('click',e=>{
+  if(e.target.id!=='clrTeam') return; e.preventDefault(); selTeam=null; renderHours();
+});
+document.getElementById('eff').addEventListener('click',e=>{
+  const r=e.target.closest('.eff-row[data-team]'); if(!r) return;
+  selTeam=(selTeam===r.dataset.team)?null:r.dataset.team;
+  renderHours();
+  if(selTeam) document.getElementById('pyrSec').scrollIntoView({behavior:'smooth',block:'start'});
+});
+
+/* ---- старт ---- */
+renderProjFilter(); renderOwnerFilter(); render();
+loadTasks(false);   // подтянуть эпики сразу, чтобы на карточках было видно число задач
+</script>
+</body>
+</html>

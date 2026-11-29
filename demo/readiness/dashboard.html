@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Готовность команды к планированию — по эпикам Jira</title>
+<style>
+  :root{
+    --bg:#f4f6f9; --card:#ffffff; --ink:#1c2430; --muted:#6b7785;
+    --line:#e4e8ee; --accent:#2f5fed;
+    --green:#1f9d6b; --green-bg:#e7f6ef;
+    --amber:#c98a16; --amber-bg:#fdf3e0;
+    --red:#d23b3b; --red-bg:#fbe9e9;
+    --grey:#b9c2d0;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-size:14px;line-height:1.4}
+  .wrap{max-width:1280px;margin:0 auto;padding:22px 20px 60px}
+  h1{font-size:22px;margin:0 0 2px}
+  h2{font-size:15px;margin:26px 0 10px}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:14px}
+
+  /* drop zone */
+  .drop{background:var(--card);border:2px dashed var(--line);border-radius:14px;
+    padding:34px 24px;text-align:center;cursor:pointer;transition:.15s;margin-bottom:18px}
+  .drop:hover,.drop.over{border-color:var(--accent);background:#fafbff}
+  .drop .big{font-size:16px;font-weight:600;margin-bottom:4px}
+  .drop .hint{color:var(--muted);font-size:12.5px}
+  .drop input{display:none}
+  .filebadge{display:inline-flex;align-items:center;gap:8px;background:#eef1f6;color:#43506a;
+    border-radius:8px;padding:6px 12px;font-size:12.5px;margin-top:10px}
+
+  .hidden{display:none!important}
+
+  /* gauge / hero */
+  .hero{display:grid;grid-template-columns:220px 1fr;gap:20px;align-items:center;
+    background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin-bottom:14px}
+  .gauge{position:relative;width:200px;height:200px;margin:0 auto}
+  .gauge .pctbig{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .gauge .pctbig .n{font-size:42px;font-weight:800;line-height:1}
+  .gauge .pctbig .l{font-size:12px;color:var(--muted);margin-top:4px}
+  .herotext h3{margin:0 0 8px;font-size:17px}
+  .herotext p{margin:4px 0;color:var(--muted);font-size:13.5px}
+  .herotext .verdict{font-size:15px;font-weight:600;margin-bottom:6px}
+
+  .summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:6px}
+  .stat{background:var(--card);border:2px solid var(--line);border-radius:12px;padding:14px 16px;cursor:pointer;transition:.12s}
+  .stat:hover{border-color:var(--accent)}
+  .stat.sel{border-color:var(--accent);box-shadow:0 0 0 2px rgba(47,95,237,.12)}
+  .stat .n{font-size:26px;font-weight:700}
+  .stat .l{color:var(--muted);font-size:12px;margin-top:2px}
+  .stat.green .n{color:var(--green)} .stat.amber .n{color:var(--amber)} .stat.red .n{color:var(--red)}
+
+  /* criteria fill bars */
+  .crit{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:14px 0}
+  .crit h3{margin:0 0 12px;font-size:14px}
+  .crow{display:grid;grid-template-columns:230px 1fr 54px;gap:12px;align-items:center;margin:9px 0}
+  .crow .cname{font-size:13px}
+  .crow .cname small{color:var(--muted);display:block;font-size:11px}
+  .crow .cbar{height:9px;background:#eef1f5;border-radius:5px;overflow:hidden}
+  .crow .cbar > i{display:block;height:100%;border-radius:5px}
+  .crow .cnum{font-size:13px;font-weight:700;text-align:right}
+  .req{color:var(--red);font-weight:700;margin-left:3px}
+
+  .controls{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-end;margin:16px 0}
+  .ctl label{display:block;color:var(--muted);font-size:11px;margin-bottom:5px;text-transform:uppercase;letter-spacing:.03em}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{border:1px solid var(--line);background:var(--card);color:var(--ink);
+    padding:6px 12px;border-radius:20px;cursor:pointer;font-size:13px;white-space:nowrap;transition:.12s}
+  .chip:hover{border-color:var(--accent)}
+  .chip.active{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 14px;cursor:pointer;font-size:13px;color:var(--ink)}
+  .btn:hover{border-color:var(--accent)}
+  .btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .sel{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 10px;font-size:13px;color:var(--ink);cursor:pointer;min-width:150px;max-width:230px}
+  .sel:hover{border-color:var(--accent)}
+
+  /* epic cards */
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:14px}
+  .ecard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:15px 16px;border-left:4px solid var(--line)}
+  .ecard.s-green{border-left-color:var(--green)}
+  .ecard.s-amber{border-left-color:var(--amber)}
+  .ecard.s-red{border-left-color:var(--red)}
+  .ecard .etop{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .ekey{font-size:11px;color:var(--muted);font-weight:600;letter-spacing:.02em}
+  .ename{font-weight:600;font-size:14px;margin-top:2px}
+  a.ename{color:var(--ink);text-decoration:none;border-bottom:1px dashed var(--line)}
+  a.ename:hover{color:var(--accent);border-bottom-color:var(--accent)}
+  .emeta{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+  .emeta span{font-size:11px;color:#43506a;background:#eef1f6;border-radius:6px;padding:2px 8px}
+  .emeta span.empty{color:var(--amber);background:var(--amber-bg)}
+  .epill{font-size:11px;border-radius:6px;padding:2px 8px;white-space:nowrap}
+  .epill.green{color:var(--green);background:var(--green-bg)}
+  .epill.amber{color:var(--amber);background:var(--amber-bg)}
+  .epill.red{color:var(--red);background:var(--red-bg)}
+  .etype{display:inline-block;background:#eef1f6;color:#43506a;border-radius:6px;padding:1px 7px;font-size:10.5px;margin-top:6px}
+  .etype.biz{background:#e9f0ff;color:#2f5fed}
+  .checks{margin-top:11px;border-top:1px dashed var(--line);padding-top:10px;display:flex;flex-wrap:wrap;gap:5px}
+  .ck{font-size:11px;border-radius:6px;padding:3px 8px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+  .ck.ok{background:var(--green-bg);color:#0c6b46}
+  .ck.no{background:var(--red-bg);color:#a52121}
+  .ck.na{background:#f0f2f5;color:var(--muted)}
+  .miss{margin-top:10px;font-size:12px;color:#a52121;background:var(--red-bg);border-radius:7px;padding:7px 10px}
+  .miss b{color:#7a1818}
+  .eright{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+  .exbtn{border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:7px;padding:3px 9px;cursor:pointer;font-size:11px;white-space:nowrap;transition:.12s}
+  .exbtn.exclude:hover{border-color:var(--red);color:var(--red)}
+  .exbtn.restore{border-color:#cfe0d6;color:var(--green)}
+  .exbtn.restore:hover{background:var(--green-bg)}
+  .ecard.excluded{opacity:.62;border-left-color:var(--grey)!important}
+  .exhead{display:flex;align-items:center;gap:10px;margin:26px 0 8px;cursor:pointer;user-select:none}
+  .exhead h2{margin:0}
+  .exhead .cnt{background:#eef1f6;color:#43506a;border-radius:12px;padding:2px 10px;font-size:12px;font-weight:600}
+  .exhead a{color:var(--accent);font-size:13px;margin-left:auto}
+
+  /* mapping */
+  details.map{margin:14px 0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+  details.map summary{cursor:pointer;font-size:13.5px;font-weight:600}
+  .maprow{display:grid;grid-template-columns:230px 1fr;gap:10px;align-items:center;margin:9px 0}
+  .maprow label{font-size:12.5px}
+  .maprow label small{display:block;color:var(--muted);font-size:11px}
+  .maprow select{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:7px;font-size:13px;background:#fff;color:var(--ink)}
+  .mapnote{color:var(--muted);font-size:12px;margin:4px 0 12px}
+
+  .legend{display:flex;gap:16px;color:var(--muted);font-size:12px;margin:12px 0;flex-wrap:wrap}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:middle}
+
+  .modal-bg{position:fixed;inset:0;background:rgba(20,28,40,.45);display:none;align-items:flex-start;justify-content:center;z-index:300;padding:40px 16px;overflow:auto}
+  .modal-bg.show{display:flex}
+  .modal{background:#fff;border-radius:14px;max-width:640px;width:100%;padding:18px 20px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+  .modal h3{margin:0 0 4px;font-size:16px}
+  .modal .hint{color:var(--muted);font-size:12px;margin-bottom:10px}
+  .modal textarea{width:100%;height:380px;border:1px solid var(--line);border-radius:8px;padding:12px;
+    font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical;color:var(--ink)}
+  .modal .row{display:flex;gap:8px;margin-top:12px;justify-content:flex-end}
+  #tip{position:fixed;z-index:9999;background:#1c2430;color:#fff;font-size:12px;line-height:1.35;
+    padding:6px 10px;border-radius:7px;pointer-events:none;opacity:0;max-width:280px;
+    box-shadow:0 6px 18px rgba(0,0,0,.22);transition:opacity .04s}
+  #tip.show{opacity:1}
+  .foot{color:var(--muted);font-size:12px;margin-top:28px;border-top:1px solid var(--line);padding-top:14px;line-height:1.6}
+  .foot b{color:var(--ink)}
+  @media(max-width:760px){.summary{grid-template-columns:repeat(2,1fr)}.hero{grid-template-columns:1fr}.crow{grid-template-columns:150px 1fr 44px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Готовность команды к планированию</h1>
+  <div class="sub">Демо на вымышленных данных. Выберите команду, откройте эпик и посмотрите, что осталось заполнить до планирования.</div>
+
+  <div id="drop" hidden style="display:none" class="drop">
+    <input type="file" id="file" accept=".csv,text/csv">
+    <div class="big">📥 Перетащи сюда CSV из Jira или нажми, чтобы выбрать</div>
+    <div class="hint">Файл обрабатывается локально в браузере — никуда не отправляется. Экспорт из Jira: список эпиков → Export → CSV (all fields).</div>
+    <div id="fileBadge"></div>
+  </div>
+
+  <div id="app" class="hidden">
+
+    <div class="hero">
+      <div>
+        <div class="gauge" id="gauge"></div>
+      </div>
+      <div class="herotext" id="herotext"></div>
+    </div>
+
+    <div class="controls">
+      <div class="ctl" id="projCtl" style="display:none">
+        <label>Команда / проект</label>
+        <div id="projFilter" class="chips"></div>
+      </div>
+      <div class="ctl">
+        <label>Метка</label>
+        <select id="f_label" class="sel" data-dim="label"></select>
+      </div>
+      <div class="ctl">
+        <label>Тип эпика</label>
+        <select id="f_type" class="sel" data-dim="type"></select>
+      </div>
+      <div class="ctl">
+        <label>Ключевая метрика</label>
+        <select id="f_metric" class="sel" data-dim="metric"></select>
+      </div>
+      <div class="ctl">
+        <label>key_initiative</label>
+        <select id="f_keyinit" class="sel" data-dim="keyinit"></select>
+      </div>
+      <div class="ctl">
+        <label>Статус</label>
+        <select id="f_status" class="sel" data-dim="status"></select>
+      </div>
+      <div class="ctl">
+        <label>&nbsp;</label>
+        <button id="resetFacets" class="btn" data-tip="Сбросить все фильтры">Сбросить фильтры</button>
+      </div>
+      <div class="ctl">
+        <label>Действие</label>
+        <button id="genMsg" class="btn primary" data-tip="Собрать список того, что осталось дозаполнить, по выбранной команде — для отправки в чат">📨 Что доделать (для чата)</button>
+      </div>
+    </div>
+
+    <div class="summary" id="summary"></div>
+
+    <div class="crit" id="crit"></div>
+
+    <details class="map" id="mapBox">
+      <summary>⚙️ Сопоставление колонок (открой, если что-то определилось неверно)</summary>
+      <div class="mapnote">Дашборд сам угадал, какая колонка Jira отвечает за каждый критерий. Если угадал неверно — поправь вручную, карточки пересчитаются сразу.</div>
+      <div id="mapRows"></div>
+    </details>
+
+    <div class="legend">
+      <span><i style="background:var(--green)"></i>Готов (все обязательные пункты)</span>
+      <span><i style="background:var(--amber)"></i>Почти (1 пункт остался)</span>
+      <span><i style="background:var(--red)"></i>Не готов (2+ пунктов)</span>
+      <span style="color:var(--muted)">обязательные пункты помечены <span class="req">*</span></span>
+    </div>
+
+    <div class="grid" id="grid"></div>
+
+    <div id="excludedWrap"></div>
+  </div>
+
+  <div class="foot">
+    <b>Как считается готовность:</b> по каждому эпику проверяются пункты чеклиста. Эпик «готов», когда заполнены все <b>обязательные</b> пункты. Ключевая метрика обязательна только для <b>бизнесовых</b> эпиков (для технических — нет).<br>
+    <b>Готовность команды</b> = доля полностью готовых эпиков из всех эпиков квартала.<br>
+    <b>Источник:</b> CSV-выгрузка эпиков из Jira. Метки квартала (26Q3 / 26Q4) определяют, какие эпики идут в план. Эпики без метки квартала по умолчанию не учитываются (их можно показать кнопкой).<br>
+    <b>Приватность:</b> файл читается локально в браузере, на сервер ничего не уходит.
+  </div>
+</div>
+
+<div id="msgModal" class="modal-bg">
+  <div class="modal">
+    <h3>📨 Что осталось дозаполнить</h3>
+    <div class="hint">Готовый текст для чата команды — по эпикам, где не хватает обязательных пунктов. Отредактируй и скопируй.</div>
+    <textarea id="msgText" spellcheck="false"></textarea>
+    <div class="row">
+      <button class="btn" id="msgClose">Закрыть</button>
+      <button class="btn primary" id="msgCopy">Скопировать</button>
+    </div>
+  </div>
+</div>
+<div id="tip"></div>
+
+<script>
+/* ============================================================
+   CONFIG — критерии готовности. Правится без программиста.
+   Каждый критерий ищет «свою» колонку Jira по регэкспам (colMatch),
+   и проверяет значение на заполненность (test).
+   req:true  — обязательный (влияет на готовность)
+   bizOnly:true — обязателен только для бизнесовых эпиков
+   ============================================================ */
+/* квартал(ы), под которые планируем. Эпики без этих меток считаются «вне плана». */
+const PLAN_QUARTER = /26Q[34]\b|Q[34][-.\s]?2026|2026[-.\s]?Q[34]|[34]Q2026/i;
+
+const CRITERIA = [
+  { key:'quarter', name:'Метка квартала', hint:'26Q3 / 26Q4 (Labels)', req:true,
+    colMatch:/^labels$|метк/i, multi:true,
+    test:(v)=> PLAN_QUARTER.test(v) },
+
+  { key:'type', name:'Тип эпика', hint:'Бизнес эпик / Технический эпик', req:false,
+    colMatch:/тип.?эпик/i,
+    test:(v)=> nonEmpty(v) },
+
+  { key:'metric', name:'Ключевая метрика', hint:'что должно измениться (для бизнес-эпиков)', req:true, bizOnly:true,
+    colMatch:/\(ключев.{0,4}метрик|влиян.{0,8}ключев/i, multi:true,
+    test:(v)=> nonEmpty(v) },
+
+  { key:'desc', name:'Описание', hint:'что, зачем, для кого', req:true,
+    colMatch:/^description$|^описани/i,
+    test:(v)=> nonEmpty(v) && v.trim().length>=12 },
+
+  { key:'date', name:'Дата завершения', hint:'Due Date / Planned End', req:true,
+    colMatch:/due.?date|planned.?end|плановая.?дата.?оконч|target.?end|дата.?заверш/i,
+    multi:true,
+    test:(v)=> nonEmpty(v) },
+
+  { key:'wsjf', name:'Оценка и приоритет (WSJF)', hint:'WSJF посчитан → команда оценила трудозатраты и приоритет', req:true,
+    colMatch:/\(wsjf\)/i,
+    test:(v)=> { const n=parseFloat(String(v).replace(',','.')); return (!isNaN(n)&&n>0)||nonEmpty(v); } },
+
+  { key:'initiative', name:'Связь с OKR (relates to Goal)', hint:'Inward/Outward issue link (Relates)', req:true,
+    colMatch:/issue.?link.?\(relates\)/i, multi:true,
+    test:(v)=> nonEmpty(v) },
+
+  { key:'keyinit', name:'key_initiative', hint:'метка для ревью перед планированием (опционально)', req:false,
+    colMatch:/^labels$|метк/i,
+    test:(v)=> /key.?initiative/i.test(v) },
+];
+
+/* колонки идентификации */
+const ID_FIELDS = {
+  key:     /^issue.?key$|^ключ$|^key$/i,
+  summary: /^summary$|^тема$|^название$|заголов/i,
+  type:    /^issue.?type$|^тип.?задач$|^type$/i,     // для фильтра «только эпики»
+  project: /^project.?name$|^команда$|^\(team\)|custom.?field.?\(team\)/i,
+  assignee:/^assignee$|исполнит|ответствен/i,
+  status:  /^status$|^статус$/i,                      // текущий статус эпика
+  due:     /^due.?date$/i,                            // дата завершения
+  planned: /\(planned end\)$|плановая.?дата.?оконч/i, // плановая дата
+};
+
+/* какое значение в "Тип эпика" считаем техническим */
+const TECH_RE = /техн|technical|инфра|infra|enabler|энеблер/i;
+const BIZ_RE  = /бизнес|business|product|продукт|growth|рост/i;
+
+/* база Jira для ссылок на эпик */
+
+
+/* ============================================================ */
+function nonEmpty(v){ return v!=null && String(v).trim()!=='' && !/^(none|null|n\/?a|-|—)$/i.test(String(v).trim()); }
+function firstVal(r,key){ return (valOf(r,MAP[key])||'').split(' | ')[0].trim(); }
+function fmtDate(v){
+  if(!nonEmpty(v)) return '';
+  v=String(v).trim().split(' ')[0];                           // отбросить время
+  let m=v.match(/(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{2,4})/);   // dd.mm.yyyy
+  if(m) return `${m[1].padStart(2,'0')}.${m[2].padStart(2,'0')}.${m[3].slice(-2)}`;
+  m=v.match(/(\d{4})[.\/-](\d{1,2})[.\/-](\d{1,2})/);          // yyyy-mm-dd
+  if(m) return `${m[3].padStart(2,'0')}.${m[2].padStart(2,'0')}.${m[1].slice(-2)}`;
+  return v;
+}
+
+/* ---- состояние ---- */
+let HEAD=[];          // имена колонок
+let ROWS=[];          // массив объектов {colName: [values...]} — Jira дублирует колонки
+let MAP={};           // critKey/idKey -> массив индексов колонок
+let selProject='Все';
+let filterStatus='all';
+let showNoQuarter=false;
+let showExcluded=false;
+let excluded=new Set();      // ключи эпиков, вручную исключённых из плана
+const FACET_DIMS=['label','type','metric','keyinit','status'];
+let facets={label:'',type:'',metric:'',keyinit:'',status:''};   // независимые фильтры, комбинируются по И
+
+function epicKey(r){ return valOf(r,MAP['id_key'])||''; }
+function loadExcluded(){ try{ excluded=new Set(JSON.parse(localStorage.getItem('readiness_excluded')||'[]')); }catch(_){ excluded=new Set(); } }
+function saveExcluded(){ try{ localStorage.setItem('readiness_excluded',JSON.stringify([...excluded])); }catch(_){ } }
+
+/* ============================================================
+   CSV PARSER — поддержка кавычек, переносов строк, авто-разделитель
+   ============================================================ */
+function detectDelim(sample){
+  // считаем запятые и ; вне кавычек в первой строке
+  let inQ=false,c=0,sc=0;
+  for(let i=0;i<sample.length;i++){
+    const ch=sample[i];
+    if(ch==='"'){ inQ=!inQ; continue; }
+    if(ch==='\n' && !inQ) break;
+    if(!inQ){ if(ch===',')c++; else if(ch===';')sc++; }
+  }
+  return sc>c ? ';' : ',';
+}
+function parseCSV(text){
+  text=text.replace(/^﻿/,'');                 // BOM
+  const delim=detectDelim(text);
+  const rows=[]; let row=[], cell='', inQ=false;
+  for(let i=0;i<text.length;i++){
+    const ch=text[i], nx=text[i+1];
+    if(inQ){
+      if(ch==='"'&&nx==='"'){ cell+='"'; i++; }
+      else if(ch==='"'){ inQ=false; }
+      else cell+=ch;
+    } else {
+      if(ch==='"'){ inQ=true; }
+      else if(ch===delim){ row.push(cell); cell=''; }
+      else if(ch==='\r'){ /* skip */ }
+      else if(ch==='\n'){ row.push(cell); rows.push(row); row=[]; cell=''; }
+      else cell+=ch;
+    }
+  }
+  if(cell!==''||row.length){ row.push(cell); rows.push(row); }
+  return rows.filter(r=>r.length>1 || (r.length===1&&r[0].trim()!==''));
+}
+
+/* собрать массив объектов: дублирующиеся заголовки группируются */
+function ingest(text){
+  const matrix=parseCSV(text);
+  if(!matrix.length){ alert('Не удалось прочитать CSV — пустой файл или нераспознанный формат.'); return false; }
+  HEAD=matrix[0].map(h=>h.trim());
+  const body=matrix.slice(1);
+  ROWS=body.map(cells=>{
+    const obj={};
+    HEAD.forEach((h,i)=>{
+      const val=(cells[i]!=null?cells[i]:'').trim();
+      if(!(h in obj)) obj[h]=[];
+      obj[h].push(val);
+    });
+    return obj;
+  });
+  autoMap();
+  return true;
+}
+
+/* авто-сопоставление колонок критериям */
+function autoMap(){
+  MAP={};
+  const headIdx=HEAD.map((h,i)=>({h,i}));
+  // критерии
+  CRITERIA.forEach(c=>{
+    const hits=headIdx.filter(x=>c.colMatch.test(x.h)).map(x=>x.h);
+    MAP[c.key]= hits.length ? [...new Set(hits)] : [];
+  });
+  // id-поля
+  Object.entries(ID_FIELDS).forEach(([k,re])=>{
+    const hit=headIdx.find(x=>re.test(x.h));
+    MAP['id_'+k]= hit ? [hit.h] : [];
+  });
+}
+
+/* достать «склеенное» значение по списку колонок (Jira дублирует Labels и т.п.) */
+function valOf(rowObj, colNames){
+  if(!colNames||!colNames.length) return '';
+  const parts=[];
+  colNames.forEach(cn=>{ (rowObj[cn]||[]).forEach(v=>{ if(nonEmpty(v)) parts.push(v); }); });
+  return parts.join(' | ');
+}
+
+/* ============================================================
+   ОЦЕНКА ЭПИКА
+   ============================================================ */
+function isEpicRow(r){
+  const t=valOf(r,MAP['id_type']);
+  if(!t) return true;                       // если типа нет — считаем всё эпиками
+  return /epic|эпик/i.test(t);
+}
+function rowQuarter(r){
+  const v=valOf(r,MAP['quarter']);
+  const m=v.match(PLAN_QUARTER);
+  if(!m) return null;
+  const s=m[0].toUpperCase().replace(/[-.\s]/g,'');
+  const q=(s.match(/Q[34]/)||[''])[0];
+  return q?('26'+q):s;                        // нормализуем к виду 26Q3 / 26Q4
+}
+function rowProject(r){
+  const v=valOf(r,MAP['id_project']);
+  return v? v.split(' | ')[0] : '(без проекта)';
+}
+function isBiz(r){
+  const t=valOf(r,MAP['type']).toLowerCase().trim();
+  if(!t) return true;                        // пусто → считаем бизнес-эпиком (метрика важна)
+  if(TECH_RE.test(t) && !BIZ_RE.test(t)) return false;   // «Технический эпик» → технический
+  return true;
+}
+function evalEpic(r){
+  const biz=isBiz(r);
+  const checks=CRITERIA.map(c=>{
+    const v=valOf(r, MAP[c.key]);
+    const ok=c.test(v);
+    const applicable = !c.bizOnly || biz;    // bizOnly критерий неактуален для тех. эпиков
+    const required = c.req && applicable;
+    return {c, v, ok, applicable, required};
+  });
+  const missReq=checks.filter(x=>x.required && !x.ok);
+  const status = missReq.length===0 ? 'green' : (missReq.length===1?'amber':'red');
+  return {biz,checks,missReq,status};
+}
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+function currentEpics(){
+  let list=ROWS.filter(isEpicRow);
+  if(!showNoQuarter) list=list.filter(r=>rowQuarter(r));
+  if(selProject!=='Все') list=list.filter(r=>rowProject(r)===selProject);
+  list=list.filter(r=>!excluded.has(epicKey(r)));   // исключённые не в плане
+  return list.map(r=>({r, e:evalEpic(r)}));
+}
+function excludedEpics(){
+  let list=ROWS.filter(isEpicRow).filter(r=>excluded.has(epicKey(r)));
+  if(selProject!=='Все') list=list.filter(r=>rowProject(r)===selProject);
+  return list.map(r=>({r, e:evalEpic(r)}));
+}
+
+/* ---- фасетный фильтр (метка / тип / метрика / key_initiative) ---- */
+const FACET_NONE='— не заполнено —';
+function facetTokens(r,dim){
+  if(dim==='label'){
+    const v=valOf(r,MAP['quarter']);                 // колонка Labels
+    return v? [...new Set(v.split(' | ').map(s=>s.trim()).filter(Boolean))] : [];
+  }
+  if(dim==='type'){ const v=valOf(r,MAP['type']).trim(); return [v||FACET_NONE]; }
+  if(dim==='metric'){
+    const cols=(MAP['metric']||[]).filter(c=>!/влиян/i.test(c));   // только «Ключевая метрика», без «Влияние на…»
+    const v=valOf(r, cols.length?cols:MAP['metric']).trim();
+    return [nonEmpty(v)?v:FACET_NONE];
+  }
+  if(dim==='keyinit'){ return [/key.?initiative/i.test(valOf(r,MAP['quarter']))?'Да':'Нет']; }
+  if(dim==='status'){ const v=valOf(r,MAP['id_status']).trim(); return [v||FACET_NONE]; }
+  return [];
+}
+function facetScope(){
+  let list=ROWS.filter(isEpicRow);
+  if(!showNoQuarter) list=list.filter(r=>rowQuarter(r));
+  if(selProject!=='Все') list=list.filter(r=>rowProject(r)===selProject);
+  return list.filter(r=>!excluded.has(epicKey(r)));
+}
+function facetValues(dim){
+  const set=new Set();
+  facetScope().forEach(r=>facetTokens(r,dim).forEach(t=>set.add(t)));
+  return [...set].sort((a,b)=> a===FACET_NONE?1 : b===FACET_NONE?-1 : a.localeCompare(b,'ru'));
+}
+function facetCount(dim,val){ return facetScope().filter(r=>facetTokens(r,dim).includes(val)).length; }
+function epicMatchesFacet(r){
+  // комбинируем все активные фильтры по И: эпик проходит, только если совпал по КАЖДОМУ заданному
+  return FACET_DIMS.every(dim=> !facets[dim] || facetTokens(r,dim).includes(facets[dim]));
+}
+function renderFacets(){
+  FACET_DIMS.forEach(dim=>{
+    const sel=document.getElementById('f_'+dim); if(!sel) return;
+    const vals=facetValues(dim);
+    if(facets[dim] && !vals.includes(facets[dim])) facets[dim]='';   // значение пропало при смене проекта
+    sel.innerHTML=['<option value="">— все —</option>'].concat(vals.map(v=>
+      `<option value="${String(v).replace(/"/g,'&quot;')}"${v===facets[dim]?' selected':''}>${v} (${facetCount(dim,v)})</option>`
+    )).join('');
+  });
+}
+
+function gauge(pct){
+  const R=80, C=2*Math.PI*R, off=C*(1-pct/100);
+  const col = pct>=80?'var(--green)': pct>=50?'var(--amber)':'var(--red)';
+  return `<svg viewBox="0 0 200 200" style="width:200px;height:200px;transform:rotate(-90deg)">
+    <circle cx="100" cy="100" r="${R}" fill="none" stroke="#eef1f5" stroke-width="18"/>
+    <circle cx="100" cy="100" r="${R}" fill="none" stroke="${col}" stroke-width="18"
+      stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"
+      style="transition:stroke-dashoffset .6s ease"/>
+  </svg>
+  <div class="pctbig"><div class="n" style="color:${col}">${pct}%</div><div class="l">готовность</div></div>`;
+}
+
+function render(){
+  const list=currentEpics();
+  const total=list.length;
+  const greens=list.filter(x=>x.e.status==='green').length;
+  const ambers=list.filter(x=>x.e.status==='amber').length;
+  const reds=list.filter(x=>x.e.status==='red').length;
+  const pct= total? Math.round(greens/total*100):0;
+
+  document.getElementById('gauge').innerHTML=gauge(pct);
+
+  // verdict
+  let verdict, vcol;
+  if(total===0){ verdict='Эпиков с меткой квартала не найдено'; vcol='var(--muted)'; }
+  else if(pct>=80){ verdict='Команда почти готова к планированию'; vcol='var(--green)'; }
+  else if(pct>=50){ verdict='Готовность средняя — есть что дозаполнить'; vcol='var(--amber)'; }
+  else { verdict='Команда пока не готова'; vcol='var(--red)'; }
+
+  const noQ=ROWS.filter(isEpicRow).filter(r=>!rowQuarter(r)).length;
+  const exScope=excludedEpics().length;
+  document.getElementById('herotext').innerHTML=`
+    <div class="verdict" style="color:${vcol}">${verdict}</div>
+    <p><b>${greens}</b> из <b>${total}</b> эпиков квартала полностью готовы к планированию.</p>
+    <p>${ambers? `🟡 ${ambers} почти готовы (остался один пункт). `:''}${reds?`🔴 ${reds} требуют доработки.`:''}</p>
+    ${exScope?`<p style="margin-top:4px">🚫 <b>${exScope}</b> исключены из плана вручную — не учитываются в готовности.</p>`:''}
+    ${noQ?`<p style="margin-top:8px">ℹ️ Ещё <b>${noQ}</b> эпиков без метки 26Q3/26Q4 — не в плане квартала.
+      <a href="#" id="toggleNoQ" style="color:var(--accent)">${showNoQuarter?'скрыть их':'показать их'}</a></p>`:''}`;
+  const tq=document.getElementById('toggleNoQ');
+  if(tq) tq.onclick=(ev)=>{ev.preventDefault();showNoQuarter=!showNoQuarter;render();};
+
+  // summary
+  const sel=st=>filterStatus===st?' sel':'';
+  document.getElementById('summary').innerHTML=`
+    <div class="stat${sel('all')}" data-st="all" data-tip="Все эпики — сброс фильтра по статусу"><div class="n">${total}</div><div class="l">эпиков в плане</div></div>
+    <div class="stat green${sel('green')}" data-st="green" data-tip="Полностью готовы"><div class="n">${greens}</div><div class="l">готовы</div></div>
+    <div class="stat amber${sel('amber')}" data-st="amber" data-tip="Остался один обязательный пункт"><div class="n">${ambers}</div><div class="l">почти (1 пункт)</div></div>
+    <div class="stat red${sel('red')}" data-st="red" data-tip="Не хватает 2+ обязательных пунктов"><div class="n">${reds}</div><div class="l">не готовы</div></div>`;
+
+  // criteria fill
+  renderCrit(list);
+
+  // cards (фильтры: статус + фасет), worst-first — самые «дырявые» сверху
+  const cards=list
+    .filter(x=>filterStatus==='all'||x.e.status===filterStatus)
+    .filter(x=>epicMatchesFacet(x.r))
+    .sort((a,b)=> b.e.missReq.length - a.e.missReq.length);
+  document.getElementById('grid').innerHTML = cards.length
+    ? cards.map(x=>epicCard(x.r,x.e)).join('')
+    : '<div style="color:var(--muted);padding:20px">Нет эпиков под выбранный фильтр.</div>';
+
+  // исключённые из плана
+  const ex=excludedEpics();
+  const exWrap=document.getElementById('excludedWrap');
+  if(ex.length){
+    exWrap.innerHTML=`
+      <div class="exhead" id="exToggle"><h2>🚫 Исключены из плана</h2><span class="cnt">${ex.length}</span>
+        <a href="#">${showExcluded?'свернуть':'показать'}</a></div>
+      ${showExcluded?`<div class="grid">${ex.map(x=>epicCard(x.r,x.e,true)).join('')}</div>`:''}`;
+    const t=document.getElementById('exToggle');
+    if(t) t.onclick=(ev)=>{ev.preventDefault();showExcluded=!showExcluded;render();};
+  } else exWrap.innerHTML='';
+
+  renderMap();
+}
+
+function renderCrit(list){
+  const total=list.length||1;
+  const rows=CRITERIA.map(c=>{
+    const applic=list.filter(x=>x.e.checks.find(ch=>ch.c.key===c.key).applicable);
+    const denom=applic.length||1;
+    const ok=applic.filter(x=>x.e.checks.find(ch=>ch.c.key===c.key).ok).length;
+    const p=Math.round(ok/denom*100);
+    const col=p>=80?'var(--green)':p>=50?'var(--amber)':'var(--red)';
+    return `<div class="crow">
+      <div class="cname">${c.name}${c.req?'<span class="req">*</span>':''}<small>${c.hint}</small></div>
+      <div class="cbar"><i style="width:${p}%;background:${col}"></i></div>
+      <div class="cnum" style="color:${col}">${p}%</div>
+    </div>`;
+  }).join('');
+  document.getElementById('crit').innerHTML=`<h3>Заполненность по критериям — где общий провал команды</h3>${rows}`;
+}
+
+function epicCard(r,e,isExcluded){
+  const key=valOf(r,MAP['id_key'])||'—';
+  const name=valOf(r,MAP['id_summary'])||'(без названия)';
+  const q=rowQuarter(r);
+  const pill = e.status==='green'?'<span class="epill green">готов</span>'
+    : e.status==='amber'?'<span class="epill amber">почти</span>'
+    : '<span class="epill red">не готов</span>';
+  const typeTag = e.biz?'<span class="etype biz">бизнесовый</span>':'<span class="etype">технический</span>';
+  const qTag = q?`<span class="etype">${q}</span>`:'';
+
+  const checks=e.checks.map(ch=>{
+    if(!ch.applicable) return `<span class="ck na" data-tip="${ch.c.name}: неактуально для этого типа эпика">– ${ch.c.name}</span>`;
+    const cls=ch.ok?'ok':'no';
+    const ic=ch.ok?'✓':'✕';
+    const star=ch.c.req?'*':'';
+    return `<span class="ck ${cls}" data-tip="${ch.c.hint}${ch.ok?' — заполнено':' — пусто'}">${ic} ${ch.c.name}${star}</span>`;
+  }).join('');
+
+  const miss = e.missReq.length
+    ? `<div class="miss"><b>Дозаполнить:</b> ${e.missReq.map(x=>x.c.name).join(', ')}</div>` : '';
+
+  const actBtn = isExcluded
+    ? `<button class="exbtn restore" data-key="${key}" data-tip="Вернуть эпик в план квартала">↩ Вернуть</button>`
+    : `<button class="exbtn exclude" data-key="${key}" data-tip="Убрать эпик из плана квартала — не учитывать в готовности">✕ Исключить</button>`;
+
+  // мета для продакта: статус, кто ведёт, приоритет (WSJF), сроки
+  const statusV=firstVal(r,'id_status'), assignee=firstVal(r,'id_assignee'), wsjf=firstVal(r,'wsjf');
+  const dueV=fmtDate(firstVal(r,'id_due')), planV=fmtDate(firstVal(r,'id_planned'));
+  const meta=[
+    statusV?`<span data-tip="Текущий статус эпика в Jira">📍 ${statusV}</span>`:'',
+    assignee?`<span data-tip="Исполнитель">👤 ${assignee}</span>`:'',
+    wsjf?`<span data-tip="WSJF — приоритет">🎯 WSJF ${wsjf}</span>`:`<span class="empty" data-tip="WSJF не посчитан">🎯 WSJF —</span>`,
+    dueV?`<span data-tip="Дата завершения (Due Date)">📅 заверш.: ${dueV}</span>`:'',
+    planV?`<span data-tip="Плановая дата (Planned End)">🗓 план: ${planV}</span>`:'',
+    (!dueV&&!planV)?`<span class="empty" data-tip="Ни даты завершения, ни плановой">📅 нет даты</span>`:'',
+  ].join('');
+
+  const nameHtml=`<span class="ename">${name}</span>`;
+
+  return `<div class="ecard s-${e.status}${isExcluded?' excluded':''}">
+    <div class="etop">
+      <div>
+        <div class="ekey">${key}</div>
+        ${nameHtml}
+        <div>${typeTag} ${qTag}</div>
+      </div>
+      <div class="eright">${isExcluded?'':pill}${actBtn}</div>
+    </div>
+    <div class="emeta">${meta}</div>
+    <div class="checks">${checks}</div>
+    ${isExcluded?'':miss}
+  </div>`;
+}
+
+/* ---- mapping UI ---- */
+function renderMap(){
+  const opts=(sel)=>['<option value="">— не использовать —</option>']
+    .concat(HEAD.map(h=>`<option value="${h.replace(/"/g,'&quot;')}" ${sel&&sel.includes(h)?'selected':''}>${h}</option>`)).join('');
+  const rows=CRITERIA.map(c=>`
+    <div class="maprow">
+      <label>${c.name}${c.req?'<span class="req">*</span>':''}<small>${c.hint}</small></label>
+      <select data-crit="${c.key}">${opts(MAP[c.key])}</select>
+    </div>`).join('');
+  const idrows=`
+    <div class="maprow"><label>Ключ эпика<small>issue key</small></label><select data-crit="id_key">${opts(MAP['id_key'])}</select></div>
+    <div class="maprow"><label>Название<small>summary</small></label><select data-crit="id_summary">${opts(MAP['id_summary'])}</select></div>
+    <div class="maprow"><label>Команда / проект<small>для фильтра</small></label><select data-crit="id_project">${opts(MAP['id_project'])}</select></div>`;
+  document.getElementById('mapRows').innerHTML=rows+'<hr style="border:none;border-top:1px solid var(--line);margin:12px 0">'+idrows;
+  document.querySelectorAll('#mapRows select').forEach(s=>{
+    s.onchange=()=>{ const k=s.dataset.crit; MAP[k]= s.value? [s.value] : []; if(k==='id_project') buildProjFilter(); render(); };
+  });
+}
+
+function buildProjFilter(){
+  const projs=[...new Set(ROWS.filter(isEpicRow).map(rowProject))].filter(p=>p&&p!=='(без проекта)');
+  const ctl=document.getElementById('projCtl');
+  if(projs.length<=1){ ctl.style.display='none'; selProject='Все'; return; }
+  ctl.style.display='';
+  const all=['Все',...projs];
+  document.getElementById('projFilter').innerHTML=all.map(p=>
+    `<span class="chip${p===selProject?' active':''}" data-p="${p}">${p}</span>`).join('');
+}
+document.getElementById('projFilter').addEventListener('click',e=>{
+  const c=e.target.closest('.chip'); if(!c)return;
+  selProject=c.dataset.p; buildProjFilter(); renderFacets(); render();
+});
+FACET_DIMS.forEach(dim=>{
+  document.getElementById('f_'+dim).addEventListener('change',e=>{ facets[dim]=e.target.value; render(); });
+});
+document.getElementById('resetFacets').addEventListener('click',()=>{
+  FACET_DIMS.forEach(d=>facets[d]=''); renderFacets(); render();
+});
+document.getElementById('summary').addEventListener('click',e=>{
+  const st=e.target.closest('.stat'); if(!st)return;
+  const v=st.dataset.st;
+  filterStatus=(filterStatus===v && v!=='all')?'all':v;
+  render();
+});
+// исключить / вернуть эпик (делегирование на весь #app — ловит и грид, и блок исключённых)
+document.getElementById('app').addEventListener('click',e=>{
+  const ex=e.target.closest('.exbtn.exclude');
+  const rs=e.target.closest('.exbtn.restore');
+  if(ex){ excluded.add(ex.dataset.key); saveExcluded(); render(); }
+  else if(rs){ excluded.delete(rs.dataset.key); saveExcluded(); render(); }
+});
+
+/* ============================================================
+   DROP / FILE
+   ============================================================ */
+const drop=document.getElementById('drop'), fileInput=document.getElementById('file');
+drop.addEventListener('click',()=>fileInput.click());
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over');});
+drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
+drop.addEventListener('drop',e=>{
+  e.preventDefault();drop.classList.remove('over');
+  const f=e.dataTransfer.files[0]; if(f) readFile(f);
+});
+fileInput.addEventListener('change',e=>{ const f=e.target.files[0]; if(f) readFile(f); });
+function readFile(f){
+  const rd=new FileReader();
+  rd.onload=()=>{
+    if(ingest(rd.result)){
+      loadExcluded();
+      document.getElementById('fileBadge').innerHTML=`<div class="filebadge">📄 ${f.name} · ${ROWS.length} строк</div>`;
+      document.getElementById('app').classList.remove('hidden');
+      buildProjFilter();
+      renderFacets();
+      render();
+      document.getElementById('app').scrollIntoView({behavior:'smooth',block:'start'});
+    }
+  };
+  rd.readAsText(f,'utf-8');
+}
+
+/* ---- сообщение «что доделать» ---- */
+function genMessage(){
+  const list=currentEpics().filter(x=>x.e.missReq.length);
+  const scope = selProject==='Все'?'команды':`«${selProject}»`;
+  const L=[];
+  L.push(`📋 Готовность к планированию Q3 — ${scope}`);
+  const total=currentEpics().length, ready=currentEpics().filter(x=>x.e.status==='green').length;
+  L.push(`Готовы ${ready} из ${total} эпиков. Осталось дозаполнить:`);
+  L.push('');
+  if(!list.length){ L.push('🟢 Всё заполнено — можно планировать!'); }
+  else list.forEach(x=>{
+    const key=valOf(x.r,MAP['id_key'])||'—';
+    const name=valOf(x.r,MAP['id_summary'])||'';
+    L.push(`• ${key} ${name}`);
+    L.push(`   → нет: ${x.e.missReq.map(m=>m.c.name).join(', ')}`);
+  });
+  L.push('');
+  L.push('Дозаполните до чекина в четверг 🙏');
+  return L.join('\n');
+}
+const MSG=document.getElementById('msgModal');
+document.getElementById('genMsg').addEventListener('click',()=>{
+  document.getElementById('msgText').value=genMessage();
+  MSG.classList.add('show');
+});
+document.getElementById('msgClose').addEventListener('click',()=>MSG.classList.remove('show'));
+MSG.addEventListener('click',e=>{ if(e.target===MSG) MSG.classList.remove('show'); });
+document.getElementById('msgCopy').addEventListener('click',async()=>{
+  const ta=document.getElementById('msgText'); ta.select();
+  try{ await navigator.clipboard.writeText(ta.value); }catch(e){ try{document.execCommand('copy');}catch(_){} }
+  const b=document.getElementById('msgCopy'); b.textContent='Скопировано ✓';
+  setTimeout(()=>b.textContent='Скопировать',1500);
+});
+
+/* ---- tooltips ---- */
+const TIP=document.getElementById('tip');
+document.addEventListener('mousemove',e=>{
+  const el=(e.target&&e.target.closest)?e.target.closest('[data-tip]'):null;
+  if(el){
+    TIP.textContent=el.getAttribute('data-tip');
+    TIP.classList.add('show');
+    let x=e.clientX+14, y=e.clientY+16;
+    if(x+TIP.offsetWidth>window.innerWidth-8) x=e.clientX-TIP.offsetWidth-14;
+    if(y+TIP.offsetHeight>window.innerHeight-8) y=e.clientY-TIP.offsetHeight-16;
+    TIP.style.left=x+'px'; TIP.style.top=y+'px';
+  } else TIP.classList.remove('show');
+},{passive:true});
+</script>
+<script>ingest("Issue key,Summary,Issue type,Project name,Labels,Тип эпика,Custom field (Ключевая метрика),Description,Due Date,Custom field (WSJF),Outward issue link (Relates),Status\nПЛАН-110,Сохранённая подборка,Epic,Орбита,26Q3,Бизнес эпик,Возврат пользователей,Изменить сценарий «Сохранённая подборка» для читателей портала.,2026-09-24,2,ЦЕЛЬ-3,В работе\nПЛАН-111,Быстрая навигация по темам,Epic,Комета,26Q3,Бизнес эпик,,Изменить сценарий «Быстрая навигация по темам» для читателей портала.,2026-09-24,3,ЦЕЛЬ-4,Анализ\nПЛАН-112,Уведомления подписчиков,Epic,Линза,26Q3,Бизнес эпик,Доля успешного поиска,Изменить сценарий «Уведомления подписчиков» для читателей портала.,,4,,В плане\nПЛАН-113,История просмотра,Epic,Орбита,26Q3,Технический,Возврат пользователей,Изменить сценарий «История просмотра» для читателей портала.,2026-09-24,5,ЦЕЛЬ-3,В работе\nПЛАН-114,Подсказки в поиске,Epic,Комета,26Q3,Бизнес эпик,Глубина просмотра,Изменить сценарий «Подсказки в поиске» для читателей портала.,2026-09-24,6,ЦЕЛЬ-4,Анализ\nПЛАН-115,Очередь публикаций,Epic,Линза,26Q3,Бизнес эпик,,,2026-09-24,2,ЦЕЛЬ-5,В плане\nПЛАН-116,Версии карточек,Epic,Орбита,26Q3,Бизнес эпик,Возврат пользователей,Изменить сценарий «Версии карточек» для читателей портала.,,,,В работе\nПЛАН-117,Повторная отправка событий,Epic,Комета,26Q3,Технический,Глубина просмотра,Изменить сценарий «Повторная отправка событий» для читателей портала.,2026-09-24,4,ЦЕЛЬ-4,Анализ\nПЛАН-118,Подбор похожих материалов,Epic,Линза,26Q3,Бизнес эпик,Доля успешного поиска,Изменить сценарий «Подбор похожих материалов» для читателей портала.,2026-09-24,5,ЦЕЛЬ-5,В плане\nПЛАН-119,Закладки для гостя,Epic,Орбита,26Q3,Бизнес эпик,,Изменить сценарий «Закладки для гостя» для читателей портала.,2026-09-24,6,ЦЕЛЬ-3,В работе\nПЛАН-120,Ускорение каталога,Epic,Комета,26Q4,Бизнес эпик,Глубина просмотра,Изменить сценарий «Ускорение каталога» для читателей портала.,,2,,Анализ\nПЛАН-121,Фильтр по авторам,Epic,Линза,,Технический,Доля успешного поиска,Изменить сценарий «Фильтр по авторам» для читателей портала.,2026-09-24,3,ЦЕЛЬ-5,В плане\n");document.getElementById("app").classList.remove("hidden");buildProjFilter();renderFacets();render();</script></body>
+</html>

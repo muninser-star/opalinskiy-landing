@@ -437,6 +437,11 @@
   h1,h2{font-family:var(--font-display);font-weight:700;letter-spacing:-.4px}
   h1{letter-spacing:-1px;text-wrap:balance}
   .about-card .q{font-family:var(--font-display)}
+.primary-cases{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));max-width:1100px}
+.related-cases{max-width:1100px;margin:32px auto 0}.related-cases>summary{cursor:pointer;font-weight:600;margin-bottom:18px}
+.cm.with-demo .cm-box{max-width:1450px;width:100%}.cm.with-demo{padding:10px}.cm.with-demo .cm-content{padding:22px clamp(8px,2vw,28px)}
+.case-demo{width:100%;height:76vh;min-height:420px;border:1px solid #ddd;border-radius:10px;background:white}.demo-link{display:inline-block;color:var(--accent);text-decoration:underline;margin:10px 0}
+.cm-foot{flex-wrap:wrap}.cm-close{border:0;cursor:pointer}.cm.with-demo .cm-box{max-height:94vh}@media(max-width:600px){.cm-foot{gap:5px;padding:8px}.cm-foot .cm-nav{padding:7px 9px;font-size:12px}.cm.with-demo .cm-content{padding:28px 8px 12px}}
 </style>
 <!-- Яндекс.Метрика, счётчик «Opalinskiy.ru — лендинг»: без вебвизора, карта кликов включена -->
 <script>
@@ -508,11 +513,9 @@ try { ym(113585396, 'init', { clickmap: true, trackLinks: true, accurateTrackBou
   <div class="wrap">
     <div class="sec-head reveal">
       <h2>Кейсы</h2>
-      <p>Что я менял в работе команд и как мы понимали, помогло ли это.</p>
+      <p>Что я менял в работе продуктовых команд. В кейсах с дашбордами можно попробовать инструменты на вымышленных данных.</p>
     </div>
-    <div class="cases-grid">
-
-      <article id="case-gpb" class="case-card reveal" tabindex="0">
+    <div class="cases-grid"><article id="case-gpb" class="case-card reveal" tabindex="0">
         <div class="cc-top"><div class="case-num">1</div><span class="cc-tag">Газпромбанк</span><span class="cc-open">Открыть кейс →</span></div>
         <h3>За квартал команды выполнили в срок 82% целей. В предыдущем — 60%</h3>
         <div class="res">8 продуктовых команд · квартал к кварталу</div>
@@ -522,8 +525,7 @@ try { ym(113585396, 'init', { clickmap: true, trackLinks: true, accurateTrackBou
           <div class="case-block case-result"><div class="lbl">Что изменилось</div><p>Доля квартальных целей, выполненных в срок, выросла с 60% до 82% квартал к кварталу.</p></div>
         </div>
       </article>
-
-      <article id="case-jira" class="case-card reveal" tabindex="0">
+<article id="case-jira" class="case-card reveal" tabindex="0">
         <div class="cc-top"><div class="case-num">2</div><span class="cc-tag">Рамблер</span><span class="cc-open">Открыть кейс →</span></div>
         <h3>Как я собрал сводку по задержкам в Jira</h3>
         <div class="res">От ручного сбора статусов к общей сводке</div>
@@ -542,20 +544,14 @@ try { ym(113585396, 'init', { clickmap: true, trackLinks: true, accurateTrackBou
           </div>
         </div>
       </article>
-
-      <article id="case-okr" class="case-card reveal" tabindex="0">
-        <div class="cc-top"><div class="case-num">3</div><span class="cc-open">Открыть кейс →</span></div>
-        <h3>Какие цели компании попали в планы команд</h3>
-        <div class="res">Автоматические дашборды по целям и ожидаемому эффекту</div>
-        <div class="case-detail">
-          <div class="case-block"><div class="lbl">Что было</div><p>Цели компании и работа команд жили в разных местах. Чтобы понять, что уже делается для каждой цели, приходилось собирать данные вручную.</p></div>
-          <div class="case-block"><div class="lbl">Что сделал</div><p>Собрал дашборд, где от цели компании можно перейти к показателю, сравнить план с фактом и раскрыть связанные задачи. Видно, какая команда работает над каждой инициативой и сколько часов на неё ушло. Данные можно смотреть по месяцам и кварталам.</p></div>
-          <div class="case-block case-result"><div class="lbl">Что изменилось</div><p>На планировании можно открыть отстающий показатель и сразу увидеть, какие задачи должны на него повлиять. Отдельно видны цели, для которых команды пока ничего не запланировали.</p></div>
-          <div class="case-block"><a href="/demo/okr/" class="btn btn-primary">Открыть демо дашборда OKR</a><p>В демо вымышлены команды, задачи и показатели.</p></div>
-        </div>
-      </article>
-
-      <article class="case-card reveal" tabindex="0">
+<article id="case-okr" class="case-card reveal" tabindex="0" data-demo="okr">
+        <div class="cc-top"><div class="case-num">3</div><span class="cc-open">Открыть дашборд →</span></div>
+        <h3>Каскадирование ОКР</h3><div class="res">От цели компании до задач и часов команды</div>
+        <div class="case-detail"><div class="case-block"><div class="lbl">Что сделал</div><p>Связал ключевые результаты с инициативами команд. В одном дашборде можно сравнить план с фактом, открыть показатель и увидеть эпики, которые должны на него повлиять.</p></div>
+          <div class="case-block"><div class="lbl">Как этим пользоваться</div><p>Руководитель видит, на какие цели ушло время команды, какие инициативы остались вне OKR и у каких целей пока нет задач.</p></div>
+          <div class="case-block"><p>Выберите период и откройте «Пирамиду целей». Нажмите на ключевой результат, затем на команду в распределении усилий.</p><a class="demo-link" href="/demo/okr/" target="_blank" rel="noopener">Открыть в отдельной вкладке ↗</a></div>
+        </div></article>
+<article class="case-card reveal" tabindex="0">
         <div class="cc-top"><div class="case-num">4</div><span class="cc-open">Открыть кейс →</span></div>
         <h3>Что обсуждать на демо после показа новой функции</h3>
         <div class="res">На демо команды обсуждают, что меняется в бизнес-показателях</div>
@@ -565,7 +561,7 @@ try { ym(113585396, 'init', { clickmap: true, trackLinks: true, accurateTrackBou
           <div class="case-block case-result"><div class="lbl">Что изменилось</div><p>Стало видно, на какой результат работает каждая команда. На обсуждениях можно сверить ожидаемый эффект с тем, что получилось.</p></div>
         </div>
       </article>
-      <article id="case-reports" class="case-card reveal" tabindex="0">
+<article id="case-reports" class="case-card reveal" tabindex="0">
         <div class="cc-top"><div class="case-num">5</div><span class="cc-tag">Рамблер</span><span class="cc-open">Открыть кейс →</span></div>
         <h3>Автоматические отчёты по метрикам главной страницы</h3>
         <div class="res">Аудитория, рекомендации и ИИ-подсказки</div>
@@ -578,10 +574,24 @@ try { ym(113585396, 'init', { clickmap: true, trackLinks: true, accurateTrackBou
 <div class="shot" data-gallery="reports" data-img="reports/recommendations.png"><img loading="lazy" src="reports/recommendations.png" alt="Доля просмотров из рекомендаций по неделям"><div class="scap">Доля просмотров из рекомендаций по неделям</div></div></div></div>
         </div>
       </article>
-
-
-    </div>
-  </div>
+<article id="case-flow" class="case-card reveal" tabindex="0" data-demo="flow">
+        <div class="cc-top"><div class="case-num">6</div><span class="cc-open">Открыть дашборд →</span></div>
+        <h3>Анализ потока и эпиков</h3><div class="res">Где задачи ждут и какие эпики требуют внимания</div>
+        <div class="case-detail"><div class="case-block"><div class="lbl">Что сделал</div><p>Собрал в одном инструменте три представления: эпики, задачи и время в статусах. Можно посмотреть сроки и зависимости эпика, а затем выяснить, где у команды накапливается очередь.</p></div>
+          <div class="case-block"><div class="lbl">Как этим пользоваться</div><p>Для разбора зависших задач дашборд выделяет работу с необычно долгим временем в потоке. В карточке видно, на каком этапе прошла большая часть времени. Это повод поговорить с командой и выяснить причину задержки.</p></div>
+          <div class="case-block"><p>Выберите команду и раскройте одну из долгих задач. Во вкладке «Эпики» можно проверить сроки и заполненность инициатив.</p><a class="demo-link" href="/demo/flow/" target="_blank" rel="noopener">Открыть в отдельной вкладке ↗</a></div>
+        </div></article>
+<article id="case-readiness" class="case-card reveal" tabindex="0" data-demo="readiness">
+        <div class="cc-top"><div class="case-num">7</div><span class="cc-open">Открыть дашборд →</span></div>
+        <h3>Готовность команды к планированию, риски</h3><div class="res">Какие инициативы готовы войти в квартальный план</div>
+        <div class="case-detail"><div class="case-block"><div class="lbl">Что сделал</div><p>Сделал проверку эпиков перед планированием. Она учитывает квартал, описание, срок, приоритет и связь с целью. Для бизнес-эпиков отдельно проверяется ключевая метрика.</p></div>
+          <div class="case-block"><div class="lbl">Как этим пользоваться</div><p>По команде видно, какие инициативы готовы к обсуждению, где остался один пробел и какие требуют доработки. Эпик можно исключить из плана и сразу увидеть пересчёт готовности.</p></div>
+          <div class="case-block"><p>Выберите команду, откройте список эпиков с риском и нажмите «Что доделать». Дашборд соберёт конкретные вопросы для команды.</p><a class="demo-link" href="/demo/readiness/" target="_blank" rel="noopener">Открыть в отдельной вкладке ↗</a></div>
+        </div></article>
+<article id="case-manager-skill" class="case-card reveal" tabindex="0">
+<div class="cc-top"><div class="case-num">8</div><span class="cc-open">Открыть кейс →</span></div>
+<h3>Скилл для руководителя: от поручения до проверки результата</h3><div class="res">Постановка задачи в Jira и контроль исполнения</div>
+<div class="case-detail"><div class="case-block"><div class="lbl">Что сделал</div><p>Собрал скилл, который помогает руководителю превратить поручение в задачу для исполнителя. Он готовит описание и критерии приёмки, собирает срок и вложения и показывает черновик. Руководитель проверяет его и даёт команду «создавай».</p></div><div class="case-block"><div class="lbl">После постановки</div><p>Скилл создаёт задачу в Jira и помогает руководителю следить за её выполнением. Критерии из исходного поручения остаются в карточке: по ним можно проверить, что именно сдал исполнитель.</p></div><div class="case-block"><div class="lbl">Черновик перед созданием задачи</div><p>Обезличенная иллюстрация по рабочему скриншоту.</p><div class="shot" data-img="/examples/manager-task.png"><img loading="lazy" src="/examples/manager-task.png" alt="Критерии приёмки, поля задачи и команда руководителя на создание. Персональные данные закрыты." style="width:100%;height:auto"></div></div></div></article></div></div>
 </section>
 
 <!-- ============ ABOUT ============ -->
@@ -778,9 +788,9 @@ try { ym(113585396, 'init', { clickmap: true, trackLinks: true, accurateTrackBou
 <!-- Case modal / carousel -->
 <div class="cm" id="caseModal">
   <div class="cm-box">
-    <span class="cm-close" id="cmClose">&times;</span>
+    <button type="button" class="cm-close" id="cmClose" aria-label="Вернуться к кейсам">&times;</button>
     <div class="cm-content" id="cmContent"></div>
-    <div class="cm-foot">
+    <div class="cm-foot"><button type="button" class="cm-nav" id="cmList">К списку кейсов</button>
       <button class="cm-nav cm-prev" id="cmPrev">&#8249; Предыдущий</button>
       <span class="cm-count" id="cmCount"></span>
       <button class="cm-nav cm-next" id="cmNext">Следующий &#8250;</button>
@@ -830,16 +840,33 @@ try { ym(113585396, 'init', { clickmap: true, trackLinks: true, accurateTrackBou
     const title=el.querySelector('h3').textContent;
     const res=el.querySelector('.res')?'<div class="cm-res">'+el.querySelector('.res').textContent+'</div>':'';
     const detail=el.querySelector('.case-detail').innerHTML;
-    cmContent.innerHTML='<div class="cm-num">Кейс '+(ci+1)+' из '+caseEls.length+'</div><h3>'+title+'</h3>'+res+detail;
-    cmCount.textContent=(ci+1)+' / '+caseEls.length;
+    cmContent.innerHTML='<h3>'+title+'</h3>'+res+detail;
+    const peers = caseEls;
+    cmCount.textContent = (peers.indexOf(el)+1)+' / '+peers.length;
+    const demo = el.dataset.demo;
+    cm.classList.toggle('with-demo',Boolean(demo));
+    if (demo) {
+      const frame = document.createElement('iframe');
+      frame.className = 'case-demo';
+      frame.title = title;
+      frame.src = '/demo/' + demo + '/dashboard.html';
+      cmContent.appendChild(frame);
+    }
     cmContent.scrollTop=0;
+  }
+  function moveCase(step){
+    const peers = caseEls;
+    const next = peers[(peers.indexOf(caseEls[ci])+step+peers.length)%peers.length];
+    fillCase(caseEls.indexOf(next));
   }
   function openCase(i){fillCase(i);cm.classList.add('on');document.body.style.overflow='hidden';}
   function closeCase(){
     cm.classList.remove('on');
     document.body.style.overflow='';
     if (caseEls.some(el => el.id && '#' + el.id === location.hash)) history.replaceState(null, '', '#cases');
+    caseEls[ci].closest('details')?.setAttribute('open','');
     caseEls[ci].focus();
+    cmContent.replaceChildren();
   }
   caseEls.forEach((el,i)=>{
     el.addEventListener('click',()=>openCase(i));
@@ -852,8 +879,9 @@ try { ym(113585396, 'init', { clickmap: true, trackLinks: true, accurateTrackBou
   window.addEventListener('hashchange', openLinkedCase);
   openLinkedCase();
   cmClose.addEventListener('click',closeCase);
-  cmPrev.addEventListener('click',()=>fillCase(ci-1));
-  cmNext.addEventListener('click',()=>fillCase(ci+1));
+  document.getElementById('cmList').addEventListener('click', closeCase);
+  cmPrev.addEventListener('click',()=>moveCase(-1));
+  cmNext.addEventListener('click',()=>moveCase(1));
   cm.addEventListener('click',e=>{if(e.target===cm)closeCase();});
 
   // Lightbox / carousel
@@ -899,8 +927,8 @@ try { ym(113585396, 'init', { clickmap: true, trackLinks: true, accurateTrackBou
     }
     if(cm.classList.contains('on')){
       if(e.key==='Escape')closeCase();
-      if(e.key==='ArrowLeft')fillCase(ci-1);
-      if(e.key==='ArrowRight')fillCase(ci+1);
+      if(e.key==='ArrowLeft')moveCase(-1);
+      if(e.key==='ArrowRight')moveCase(1);
     }
   });
 
