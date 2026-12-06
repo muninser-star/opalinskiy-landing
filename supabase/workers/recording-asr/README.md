@@ -26,6 +26,8 @@ Only ASR_WORKER_SECRET, POLZA_API_KEY and CALLBACK_URL are deployed as server en
 
 Run `npm test` (Node built-in test runner, no third-party dependencies). Tests use synthetic payloads and fully mocked transport, including duplicate delivery, HMAC, source URL validation, callback retry, timeout and result size limits. Cloud verification and actual tested audio/size limits are recorded separately after deployment. Do not claim three-hour or 50 MB acceptance based on a short synthetic sample.
 
+`npm run test:deploy` runs two offline Python regressions with synthetic config and fully mocked CLI/HTTP: default deployment never creates/attaches an async service account, REST payload omits both SA fields, output excludes secrets, archive contains only index.js/package.json, and the existing payment function stays unchanged.
+
 `deploy.py` is the CLI path; `deploy-rest.py` is a sanitized REST fallback for yc SDK endpoint-discovery failures. Both capture secrets in memory without printing them. Ordinary sync HTTPS is the default; `--configure-async` is reserved for a future explicitly enabled Preview configuration. REST resume checks source archive digest, environment and runtime/async settings before reusing a creating/active version. Local deployment metadata/config/error files live outside this package and are excluded from the git commit. The current diagnostic version must not be announced as ready for Preview async dispatch.
 
 Rollback is a previous worker version / disabling the new dispatch in Edge; never revert recordings or job results. A process kill has no in-worker recovery guarantee; Edge attempt deadline preserves source and terminates unknown. Late callbacks and duplicate deliveries must be rejected/idempotently acknowledged by Edge.
