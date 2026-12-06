@@ -9,7 +9,7 @@ const target=t=>t.rule?.timer?.invokeFunction||t.rule?.timer?.invokeFunctionWith
 const noRetry=t=>!t.rule?.timer?.invokeFunctionWithRetry?.retrySettings||Object.keys(t.rule.timer.invokeFunctionWithRetry.retrySettings).length===0;
 async function main(){
  const action=process.argv[2];
- if(!['status','deploy-acceptance','deploy-production','deploy-diagnostic','private','timer-acceptance','timer-production','delete-acceptance','idle-probe','pause-production','resume-production'].includes(action))throw Error('ACTION_INVALID');
+ if(!['status','deploy-acceptance','deploy-production','deploy-diagnostic','close-diagnostic-tag','private','timer-acceptance','timer-production','delete-acceptance','idle-probe','pause-production','resume-production'].includes(action))throw Error('ACTION_INVALID');
  const token=execFileSync('C:/Users/Денис/yandex-cloud/bin/yc.exe',['--config','C:/Users/Денис/.config/yandex-cloud/config.yaml','--retry','0','iam','create-token'],{encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:20000}).trim();
  const call=async(url,method='GET',body)=>{
   const r=await fetch(url,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(30000)});
@@ -62,6 +62,14 @@ async function main(){
   await call(FAPI+'/versions/'+version.id+':setTag','POST',{tag});
   const metadata={id:version.id,tag,status:version.status,timeout:version.executionTimeout,memory:version.resources.memory,sourceSha:crypto.createHash('sha256').update(source).digest('hex')};
   fs.writeFileSync(path.join(LOCAL,'worker-'+phase+'-version.json'),JSON.stringify(metadata));console.log(JSON.stringify(metadata));
+ }else if(action==='close-diagnostic-tag'){
+  const m=JSON.parse(fs.readFileSync(path.join(LOCAL,'worker-diagnostic-version.json'),'utf8'));
+  const v=await call(FAPI+'/versions/'+m.id);
+  if(m.id!=='d4et7p7o8vmfjgot6jgo'||m.tag!=='recording-diagnostic-v51'||v.functionId!==FN||v.tags?.includes(PROD))throw Error('DIAGNOSTIC_OWNERSHIP');
+  if(v.tags?.includes(m.tag))await call(FAPI+'/versions/'+v.id+':removeTag','POST',{tag:m.tag});
+  let closed=false;for(let n=0;n<12;n++){const actual=await call(FAPI+'/versions/'+v.id);if(!actual.tags?.includes(m.tag)){closed=true;break}await pause(1000)}
+  if(!closed)throw Error('DIAGNOSTIC_TAG_NOT_CLOSED');
+  console.log(JSON.stringify({version:v.id,removedTag:m.tag,confirmed:true,productionUnchanged:true}));
  }else if(action==='pause-production'||action==='resume-production'){
   const timer=ownTimers.find(t=>t.id==='a1sa36le8dh2833frpv2'&&t.name==='recording-asr-production');
   if(!timer||target(timer)?.functionId!==FN||target(timer)?.functionTag!==PROD||target(timer)?.serviceAccountId!==SA)throw Error('TIMER_OWNERSHIP');
