@@ -9,7 +9,7 @@ const target=t=>t.rule?.timer?.invokeFunction||t.rule?.timer?.invokeFunctionWith
 const noRetry=t=>!t.rule?.timer?.invokeFunctionWithRetry?.retrySettings||Object.keys(t.rule.timer.invokeFunctionWithRetry.retrySettings).length===0;
 async function main(){
  const action=process.argv[2];
- if(!['status','deploy-acceptance','deploy-production','private','timer-acceptance','timer-production','delete-acceptance','idle-probe'].includes(action))throw Error('ACTION_INVALID');
+ if(!['status','deploy-acceptance','deploy-production','deploy-diagnostic','private','timer-acceptance','timer-production','delete-acceptance','idle-probe','pause-production','resume-production'].includes(action))throw Error('ACTION_INVALID');
  const token=execFileSync('C:/Users/Денис/yandex-cloud/bin/yc.exe',['--config','C:/Users/Денис/.config/yandex-cloud/config.yaml','--retry','0','iam','create-token'],{encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:20000}).trim();
  const call=async(url,method='GET',body)=>{
   const r=await fetch(url,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(30000)});
@@ -27,8 +27,8 @@ async function main(){
   console.log(JSON.stringify({function:FN,labels:fn.labels,versions:versions.map(v=>({id:v.id,status:v.status,tags:v.tags,runtime:v.runtime,timeout:v.executionTimeout,memory:v.resources?.memory,async:!!v.asyncInvocationConfig})),timers:ownTimers.map(t=>({id:t.id,name:t.name,status:t.status,labels:t.labels,cron:t.rule?.timer?.cronExpression,tag:target(t)?.functionTag,function:target(t)?.functionId,serviceAccount:target(t)?.serviceAccountId,noRetry:noRetry(t)})),public:acl.some(b=>b.subject?.id==='allUsers'),scopedInvoker:acl.some(b=>b.roleId==='functions.functionInvoker'&&b.subject?.id===SA)}));return;
  }
  if(action.startsWith('deploy-')){
-  const acceptance=action==='deploy-acceptance',tag=acceptance?ACCEPT:PROD;
-  if(!acceptance&&!process.argv.includes('--acceptance-confirmed'))throw Error('ACCEPTANCE_CONFIRMATION_REQUIRED');
+  const acceptance=action==='deploy-acceptance',diagnostic=action==='deploy-diagnostic',phase=acceptance?'acceptance':diagnostic?'diagnostic':'production',tag=acceptance?ACCEPT:diagnostic?'recording-diagnostic-v51':PROD;
+  if(!acceptance&&!diagnostic&&!process.argv.includes('--acceptance-confirmed'))throw Error('ACCEPTANCE_CONFIRMATION_REQUIRED');
   // Creating another version never moves the pinned production tag.
   if(acceptance&&!versions.some(v=>v.tags?.includes(PROD))){
    const stable=versions.find(v=>v.id==='d4e4aeqrljjjj9p4bdmm'&&v.status==='ACTIVE');if(!stable)throw Error('BASELINE_MISSING');
@@ -38,21 +38,22 @@ async function main(){
   const environment=Object.fromEntries(['ASR_WORKER_SECRET','POLZA_API_KEY','CALLBACK_URL'].map(k=>[k,config[k]]));
   if(environment.CALLBACK_URL!=='https://cuhplpukqhdfutcymtmv.supabase.co/functions/v1/recording-transcribe?feature=asr-worker'||environment.ASR_WORKER_SECRET?.length<32||!environment.POLZA_API_KEY)throw Error('CONFIG_INVALID');
   let source=fs.readFileSync(path.join(__dirname,'index.js'),'utf8');
+  if(diagnostic){const {buildDiagnostic,validateFixture}=require('./diagnostic-build.cjs');source=buildDiagnostic(source,validateFixture(LOCAL));}
   if(acceptance){
    source=source.replace("if(!validToken(payload,env.ASR_WORKER_SECRET))", "if(payload?.kind || !validToken(payload,env.ASR_WORKER_SECRET))");
    const marker='// Acceptance builds insert a static delay here; production has no delay hook.';
    if(!source.includes(marker))throw Error('ACCEPTANCE_MARKER');
    source=source.replace(marker,'await sleep(410000); // Isolated acceptance version only: static 410 seconds after exact claim.');
   }
-  const dir=path.join(LOCAL,acceptance?'worker-acceptance-build':'worker-production-build');fs.mkdirSync(dir,{recursive:true});
+  const dir=path.join(LOCAL,'worker-'+phase+'-build');fs.mkdirSync(dir,{recursive:true});
   fs.writeFileSync(path.join(dir,'index.js'),source);fs.copyFileSync(path.join(__dirname,'package.json'),path.join(dir,'package.json'));
   const archive=execFileSync('python',['-c',"import io,sys,zipfile,pathlib; b=io.BytesIO(); z=zipfile.ZipFile(b,'w',zipfile.ZIP_DEFLATED); [(z.writestr(zipfile.ZipInfo(n,(1980,1,1,0,0,0)),(pathlib.Path(sys.argv[1])/n).read_bytes())) for n in ('index.js','package.json')]; z.close(); sys.stdout.buffer.write(b.getvalue())",dir],{stdio:['ignore','pipe','pipe']});
-  const description='Recording v5 '+(acceptance?'acceptance410':'production')+' sha256:'+crypto.createHash('sha256').update(archive).digest('hex').slice(0,20);
+  const description='Recording v5 '+(acceptance?'acceptance410':phase)+' sha256:'+crypto.createHash('sha256').update(archive).digest('hex').slice(0,20);
   let version=versions.find(v=>v.description===description&&['ACTIVE','CREATING'].includes(v.status)&&Object.keys(v.environment||{}).length===3&&Object.entries(environment).every(([k,value])=>v.environment[k]===value));
   if(!version){
    const op=await call(FAPI+'/versions','POST',{functionId:FN,runtime:'nodejs22',entrypoint:'index.handler',resources:{memory:'536870912'},executionTimeout:'1200s',environment,content:archive.toString('base64'),concurrency:'1',description,logOptions:{folderId:FOLDER,minLevel:'WARN'}});
    const id=op.metadata?.functionVersionId||op.metadata?.versionId;
-   fs.writeFileSync(path.join(LOCAL,'worker-'+(acceptance?'acceptance':'production')+'-operation.json'),JSON.stringify({id:op.id,version:id,description}));
+   fs.writeFileSync(path.join(LOCAL,'worker-'+phase+'-operation.json'),JSON.stringify({id:op.id,version:id,description}));
    if(!id)throw Error('CREATE_ACCEPTED_INSPECT_BEFORE_RETRY');
    version={id,status:'CREATING'};
   }
@@ -60,7 +61,15 @@ async function main(){
   if(version?.status!=='ACTIVE'||version.executionTimeout!=='1200s'||version.resources?.memory!=='536870912'||version.asyncInvocationConfig||version.serviceAccountId)throw Error('VERSION_SETTINGS');
   await call(FAPI+'/versions/'+version.id+':setTag','POST',{tag});
   const metadata={id:version.id,tag,status:version.status,timeout:version.executionTimeout,memory:version.resources.memory,sourceSha:crypto.createHash('sha256').update(source).digest('hex')};
-  fs.writeFileSync(path.join(LOCAL,'worker-'+(acceptance?'acceptance':'production')+'-version.json'),JSON.stringify(metadata));console.log(JSON.stringify(metadata));
+  fs.writeFileSync(path.join(LOCAL,'worker-'+phase+'-version.json'),JSON.stringify(metadata));console.log(JSON.stringify(metadata));
+ }else if(action==='pause-production'||action==='resume-production'){
+  const timer=ownTimers.find(t=>t.id==='a1sa36le8dh2833frpv2'&&t.name==='recording-asr-production');
+  if(!timer||target(timer)?.functionId!==FN||target(timer)?.functionTag!==PROD||target(timer)?.serviceAccountId!==SA)throw Error('TIMER_OWNERSHIP');
+  const desired=action==='pause-production'?'PAUSED':'ACTIVE';
+  if(timer.status!==desired)await call(TAPI+'/triggers/'+timer.id+(desired==='PAUSED'?':pause':':resume'),'POST');
+  let actual;for(let n=0;n<24;n++){actual=await call(TAPI+'/triggers/'+timer.id);if(actual.status===desired)break;await pause(1000);}
+  if(actual?.status!==desired)throw Error('TIMER_STATE_NOT_CONFIRMED');
+  console.log(JSON.stringify({id:timer.id,status:actual.status,tag:target(actual)?.functionTag,confirmed:true}));
  }else if(action==='idle-probe'){
   if(!process.argv.includes('--empty-queue-confirmed')&&!process.argv.includes('--paused-no-queued-confirmed'))throw Error('EMPTY_QUEUE_CONFIRMATION_REQUIRED');
   const phase=process.argv.includes('--mode=timer')?'timer_empty_rpc':'paused_auth_network_baseline';

@@ -47,8 +47,9 @@ function validClaim(body){
   }catch{return false;}
 }
 function providerError(status){
-  return status===401||status===403?'polza_key_rejected':status===402?'polza_balance':status===429?'polza_busy':
-    status>=500||status<100?'whole_asr_unknown':'whole_asr_rejected';
+  if(!Number.isInteger(status)||status<100||status>599||status===200)return 'whole_asr_unknown';
+  const knownRejection=status>=400&&status<=499&&status!==408;
+  return 'whole_asr_provider_http_'+status+(knownRejection?'':'_unknown');
 }
 // Native HTTP/1.1: no implicit five-minute fetch/undici headers timeout and no retry.
 function requestJson(url,payload,{timeoutMs,maxBytes=MAX_RESULT_BYTES,headers={}}={}){
@@ -59,7 +60,8 @@ function requestJson(url,payload,{timeoutMs,maxBytes=MAX_RESULT_BYTES,headers={}
       req=https.request(url,{method:'POST',agent:false,headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(body),...headers}},res=>{
         const status=res.statusCode||0;
         // Error bodies may contain private provider details. Do not retain or log them.
-        if(status<200||status>=300){res.destroy();finish(null,{status,body:null});return;}
+        // Preserve every non-200 status even with an empty/non-JSON body; no raw error body is read.
+        if(status!==200){res.destroy();finish(null,{status,body:null});return;}
         let bytes=0;const chunks=[];
         res.on('data',chunk=>{bytes+=chunk.length;if(bytes>maxBytes){res.destroy();req.destroy();finish('response_too_large');}else chunks.push(chunk);});
         res.on('error',()=>finish('transport_error'));
@@ -108,7 +110,7 @@ function createWorker({env=process.env,request=requestJson,sleep=ms=>new Promise
       if(claim?.status===409)return response(200,'ignored');
       if(claim?.status!==200){log('worker_claim_unconfirmed');return response(200,'claim_unconfirmed');}
       if(!validClaim(claim.body)){
-        await callback('fail',{code:'whole_asr_rejected'});log('worker_claim_invalid');return response(200,'claim_invalid');
+        await callback('fail',{code:'whole_asr_claim_invalid'});log('worker_claim_invalid');return response(200,'claim_invalid');
       }
       // Acceptance builds insert a static delay here; production has no delay hook.
       let raw,code;

@@ -68,11 +68,11 @@ test('signed source origin/path, duration, model and provider timeout are strict
   assert.equal(validClaim({...claim(),durationSeconds:10800.018866}),true);
   assert.equal(validClaim({...claim(),durationSeconds:10810.8}),true);
   for(const bad of [{...claim(),sourceUrl:'https://attacker.invalid/audio?token=synthetic'},{...claim(),sourceUrl:claim().sourceUrl.replace('/sign/','/public/')},{...claim(),sourceUrl:claim().sourceUrl.replace('https:','http:')},{...claim(),sourceUrl:claim().sourceUrl.replace('?token=synthetic','')},{...claim(),durationSeconds:10810.80001},{...claim(),model:'other'},{...claim(),timeoutSeconds:1200}]){
-    assert.equal(validClaim(bad),false);const f=fixture({claim:bad});assert.equal((await f.handler(payload())).code,'claim_invalid');assert.equal(f.calls.filter(x=>x.url.includes('polza')).length,0);assert.equal(f.calls.at(-1).body.code,'whole_asr_rejected');
+    assert.equal(validClaim(bad),false);const f=fixture({claim:bad});assert.equal((await f.handler(payload())).code,'claim_invalid');assert.equal(f.calls.filter(x=>x.url.includes('polza')).length,0);assert.equal(f.calls.at(-1).body.code,'whole_asr_claim_invalid');
   }
 });
 test('known provider failures map exact codes; unknown 5xx/network sends fail without ASR retry',async()=>{
-  for(const [providerStatus,code] of [[400,'whole_asr_rejected'],[401,'polza_key_rejected'],[403,'polza_key_rejected'],[402,'polza_balance'],[429,'polza_busy'],[503,'whole_asr_unknown']]){
+  for(const [providerStatus,code] of [[201,'whole_asr_provider_http_201_unknown'],[202,'whole_asr_provider_http_202_unknown'],[302,'whole_asr_provider_http_302_unknown'],[400,'whole_asr_provider_http_400'],[401,'whole_asr_provider_http_401'],[403,'whole_asr_provider_http_403'],[402,'whole_asr_provider_http_402'],[415,'whole_asr_provider_http_415'],[408,'whole_asr_provider_http_408_unknown'],[429,'whole_asr_provider_http_429'],[503,'whole_asr_provider_http_503_unknown']]){
     const f=fixture({providerStatus});const r=await f.handler(payload());assert.equal(r.code,code);assert.equal(f.calls.filter(x=>x.url.includes('polza')).length,1);assert.equal(f.calls.at(-1).body.action,'fail');assert.equal(f.calls.at(-1).body.code,code);assert.deepEqual(f.logs,[code]);
   }
   const f=fixture({throwProvider:true});assert.equal((await f.handler(payload())).code,'whole_asr_unknown');assert.equal(f.calls.filter(x=>x.url.includes('polza')).length,1);assert.doesNotMatch(JSON.stringify(f.logs),/private|synthetic-polza-key/);
@@ -110,5 +110,23 @@ test('native HTTP transport caps response, enforces absolute deadline and never 
     await assert.rejects(()=>requestJson('https://example.invalid/',{synthetic:true},{timeoutMs:100,maxBytes:8}),/response_too_large/);assert.equal(n,1);assert.equal(destroyed,1);
     https.request=()=>{n++;const req=new EventEmitter();req.destroy=()=>{destroyed++};req.end=()=>{};return req;};
     await assert.rejects(()=>requestJson('https://example.invalid/',{}, {timeoutMs:5}),/transport_timeout/);assert.equal(n,2);assert.equal(destroyed,2);
+  }finally{https.request=original;}
+});
+test('native transport preserves non-200 status without parsing or retaining a private error body',async()=>{
+  const https=require('node:https'),{EventEmitter}=require('node:events'),original=https.request;
+  try{
+    for(const status of [201,202,302,400,415,408,503]){
+      let destroyed=false,read=false;
+      https.request=(_,__,respond)=>{
+        const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{
+          const res=new EventEmitter();res.statusCode=status;res.destroy=()=>{destroyed=true};
+          const originalOn=res.on.bind(res);res.on=(name,fn)=>{if(name==='data')read=true;return originalOn(name,fn)};
+          respond(res);setImmediate(()=>{res.emit('data',Buffer.from('private secret URL and invalid JSON'));res.emit('end');});
+        };return req;
+      };
+      assert.deepEqual(await requestJson('https://example.invalid/',{}, {timeoutMs:100}),{status,body:null});
+      assert.equal(destroyed,true);assert.equal(read,false);
+    }
+    for(const status of [-1,0,600,NaN,Infinity,'400',200])assert.equal(providerError(status),'whole_asr_unknown');
   }finally{https.request=original;}
 });
