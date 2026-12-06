@@ -31,7 +31,7 @@ const failure=(code:string,status:number)=>reply({code},status);
 export async function dispatchWholeWorker(db:SupabaseClient,job:WorkerJob,url:string,secret:string){
   const parsed=new URL(url);
   if(parsed.protocol!=='https:'||parsed.hostname!=='functions.yandexcloud.net'||parsed.username||parsed.password||
-    parsed.searchParams.get('integration')!=='async'||secret.length<32)throw new Error('worker_configuration');
+    parsed.pathname!=='/d4ebthmteouf5hgcq5bl'||parsed.search||parsed.hash||secret.length<32)throw new Error('worker_configuration');
   const attempt=job.part_lease!;
   const deadline=new Date(Date.now()+22*60_000).toISOString();
   const {data:marked,error}=await db.from('transcription_jobs').update({

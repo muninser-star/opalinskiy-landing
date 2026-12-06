@@ -6,6 +6,7 @@ const id='11111111-1111-4111-8111-111111111111';
 const attempt='22222222-2222-4222-8222-222222222222';
 const other='33333333-3333-4333-8333-333333333333';
 const secret='synthetic-server-worker-secret-1234567890';
+const endpoint='https://functions.yandexcloud.net/d4ebthmteouf5hgcq5bl';
 function fixture(){
   const row:Record<string,unknown>={id,state:'processing',error_code:'whole_worker_dispatched',asr_attempt:attempt,
     part_lease:attempt,retry_at:new Date(Date.now()+22*60_000).toISOString(),duration_seconds:151,
@@ -59,11 +60,19 @@ Deno.test('unknown dispatch acceptance is terminal, but does not overwrite a wor
   const original=globalThis.fetch;
   try{
     const f=fixture();globalThis.fetch=async()=>{throw new TypeError('lost response');};
-    await dispatchWholeWorker(f.db,f.row as never,'https://functions.yandexcloud.net/synthetic?integration=async',secret);
+    await dispatchWholeWorker(f.db,f.row as never,endpoint,secret);
     assert.equal(f.row.state,'failed');assert.equal(f.row.error_code,'whole_asr_unknown');
     const live=fixture();
     globalThis.fetch=async()=>{live.row.error_code='whole_worker_started';throw new TypeError('lost accepted response');};
-    await dispatchWholeWorker(live.db,live.row as never,'https://functions.yandexcloud.net/synthetic?integration=async',secret);
+    await dispatchWholeWorker(live.db,live.row as never,endpoint,secret);
     assert.equal(live.row.state,'processing');assert.equal(live.row.error_code,'whole_worker_started');
   }finally{globalThis.fetch=original;}
+});
+Deno.test('dispatch accepts only the configured own HTTPS function and never the unavailable async Preview query',async()=>{
+  const f=fixture();
+  for(const url of [endpoint+'?integration=async',endpoint+'#fragment',endpoint.replace('https:','http:'),
+    'https://functions.yandexcloud.net/another-function','https://example.invalid/d4ebthmteouf5hgcq5bl']){
+    await assert.rejects(dispatchWholeWorker(f.db,f.row as never,url,secret),/worker_configuration/);
+  }
+  assert.equal(f.queries(),0);
 });
