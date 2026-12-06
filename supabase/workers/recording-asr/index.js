@@ -1,7 +1,7 @@
 'use strict';
 // Dedicated long-lived worker. No database or service_role access.
 const https = require('node:https');
-const {createHmac,timingSafeEqual} = require('node:crypto');
+const {createHmac,timingSafeEqual,randomUUID} = require('node:crypto');
 const CALLBACK = 'https://cuhplpukqhdfutcymtmv.supabase.co/functions/v1/recording-transcribe?feature=asr-worker';
 const PROVIDER = 'https://polza.ai/api/v1/audio/transcriptions';
 const SOURCE_PREFIX = '/storage/v1/object/sign/transcription-uploads/';
@@ -12,6 +12,10 @@ const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
 function parseEvent(event) {
   let value = event;
+  if(value && Array.isArray(value.messages)){
+    if(value.messages.length!==1 || value.messages[0]?.event_metadata?.event_type!=='yandex.cloud.events.serverless.triggers.TimerMessage')return null;
+    value=value.messages[0]?.details?.payload;
+  }
   if (value && typeof value === 'object' && 'httpMethod' in value) {
     if(value.httpMethod!=='POST' || value.isBase64Encoded) return null;
     value=value.body;
@@ -21,6 +25,7 @@ function parseEvent(event) {
     if(Buffer.byteLength(value)>4096)return null;
     try{value=JSON.parse(value);}catch{return null;}
   }
+  if(value && typeof value==='object' && !Array.isArray(value) && Object.keys(value).sort().join(',')==='kind,token' && value.kind==='recording-asr-tick-v1' && typeof value.token==='string' && /^[A-Za-z0-9_-]{43}$/.test(value.token))return {kind:value.kind,token:value.token};
   if(!value || typeof value!=='object' || Array.isArray(value) || Object.keys(value).sort().join(',')!=='attempt,id,token' ||
     typeof value.id!=='string' || typeof value.attempt!=='string' || !UUID.test(value.id) || !UUID.test(value.attempt) ||
     typeof value.token!=='string' || !/^[A-Za-z0-9_-]{43}$/.test(value.token))return null;
@@ -28,7 +33,7 @@ function parseEvent(event) {
 }
 function validToken(payload,secret){
   if(!payload || typeof secret!=='string' || secret.length<32)return false;
-  const expected=createHmac('sha256',secret).update('asr-worker:v1:'+payload.id+':'+payload.attempt).digest('base64url');
+  const expected=createHmac('sha256',secret).update(payload.kind==='recording-asr-tick-v1'?'asr-worker:tick:v1':'asr-worker:v1:'+payload.id+':'+payload.attempt).digest('base64url');
   const a=Buffer.from(expected),b=Buffer.from(payload.token);return a.length===b.length&&timingSafeEqual(a,b);
 }
 function validClaim(body){
@@ -68,11 +73,25 @@ function requestJson(url,payload,{timeoutMs,maxBytes=MAX_RESULT_BYTES,headers={}
 }
 function createWorker({env=process.env,request=requestJson,sleep=ms=>new Promise(r=>setTimeout(r,ms)),log=code=>console.warn(code)}={}){
   return async function handler(event){
+    const started=Date.now();
     const http=!!(event&&typeof event==='object'&&'httpMethod' in event);
-    const response=(status,code)=>http?{statusCode:status,headers:{'Content-Type':'application/json'},body:JSON.stringify({code})}:{code};
-    const payload=parseEvent(event);
+    const response=(status,code,extra={})=>http?{statusCode:status,headers:{'Content-Type':'application/json'},body:JSON.stringify({code,...extra})}:{code,...extra};
+    let payload=parseEvent(event);
     if(!validToken(payload,env.ASR_WORKER_SECRET))return response(403,'forbidden');
     if(env.CALLBACK_URL!==CALLBACK || typeof env.POLZA_API_KEY!=='string'||!env.POLZA_API_KEY)return response(503,'worker_config');
+    let queuedClaim=null;
+    if(payload.kind==='recording-asr-tick-v1'){
+      const run=randomUUID(),token=createHmac('sha256',env.ASR_WORKER_SECRET).update('asr-worker:claim-next:v1:'+run).digest('base64url');
+      // Exactly one bounded poll: an uncertain response may already have claimed a job.
+      try{
+        const next=await request(CALLBACK,{action:'claim_next',run,token},{timeoutMs:5000,maxBytes:65536});
+        if(next.status!==200){log('worker_poll_unconfirmed');return response(200,'poll_unconfirmed');}
+        if(next.body?.job===null)return response(200,'idle',{durationMs:Date.now()-started});
+        const job=next.body?.job,proof=parseEvent(job&&{id:job.id,attempt:job.attempt,token:job.token});
+        if(!validToken(proof,env.ASR_WORKER_SECRET)){log('worker_poll_invalid');return response(200,'poll_invalid');}
+        payload=proof;queuedClaim={status:200,body:job};
+      }catch{log('worker_poll_unconfirmed');return response(200,'poll_unconfirmed');}
+    }
     const callback=async(action,extra={})=>{
       for(let attempt=0;attempt<3;attempt++){
         try{
@@ -84,12 +103,13 @@ function createWorker({env=process.env,request=requestJson,sleep=ms=>new Promise
       return null;
     };
     try{
-      const claim=await callback('claim');
+      const claim=queuedClaim||await callback('claim');
       if(claim?.status===409)return response(200,'ignored');
       if(claim?.status!==200){log('worker_claim_unconfirmed');return response(200,'claim_unconfirmed');}
       if(!validClaim(claim.body)){
         await callback('fail',{code:'whole_asr_rejected'});log('worker_claim_invalid');return response(200,'claim_invalid');
       }
+      // Acceptance builds insert a static delay here; production has no delay hook.
       let raw,code;
       try{
         const r=await request(PROVIDER,{model:MODEL,file:claim.body.sourceUrl,language:'ru',response_format:'verbose_json'},
@@ -102,7 +122,7 @@ function createWorker({env=process.env,request=requestJson,sleep=ms=>new Promise
         await callback('fail',{code});log(code);return response(200,code);
       }
       const result=await callback('complete',{result:raw});
-      if(result?.status===200)return response(200,'completed');
+      if(result?.status===200)return response(200,result.body?.status==='failed'?'result_rejected':'completed');
       if(result?.status===409)return response(200,'ignored');
       // Callback can be retried, ASR can never be repeated. Edge deadline terminates unknown.
       log('worker_callback_unconfirmed');return response(200,'callback_unconfirmed');

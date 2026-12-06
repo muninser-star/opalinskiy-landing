@@ -5,6 +5,34 @@ const env={ASR_WORKER_SECRET:secret,POLZA_API_KEY:'synthetic-polza-key',CALLBACK
 const payload=()=>{const p={id:randomUUID(),attempt:randomUUID()};return {...p,token:createHmac('sha256',secret).update('asr-worker:v1:'+p.id+':'+p.attempt).digest('base64url')}};
 const claim=()=>({sourceUrl:'https://cuhplpukqhdfutcymtmv.supabase.co/storage/v1/object/sign/transcription-uploads/test/synthetic.m4a?token=synthetic',model:'ai-sage/gigaam-v3-diarize',durationSeconds:154.6,timeoutSeconds:1080});
 const raw={text:'[S1] Учебный первый голос. [S2] Учебный второй голос.',duration:154.6,segments:[{start:0,end:3,text:'Учебный первый голос.'},{start:121,end:125,text:'Учебный второй голос.'}]};
+const tick=()=>({messages:[{event_metadata:{event_type:'yandex.cloud.events.serverless.triggers.TimerMessage'},details:{payload:JSON.stringify({kind:'recording-asr-tick-v1',token:createHmac('sha256',secret).update('asr-worker:tick:v1').digest('base64url')})}}]});
+
+test('timer wrapper is not authorization; bad proof, multiple messages and wrong event cause zero network',async()=>{
+  const bad=tick();bad.messages[0].details.payload=JSON.stringify({kind:'recording-asr-tick-v1',token:'x'.repeat(43)});
+  const wrong=tick();wrong.messages[0].event_metadata.event_type='fake';
+  const multiple=tick();multiple.messages.push(multiple.messages[0]);
+  for(const event of [bad,wrong,multiple]){const f=fixture();assert.equal((await f.handler(event)).code,'forbidden');assert.equal(f.calls.length,0);}
+});
+test('idle poll has domain separated run proof, one five second request and no source/provider calls',async()=>{
+  const calls=[];const handler=createWorker({env,log:()=>{},request:async(u,b,o)=>{calls.push({u,b,o});return {status:200,body:{job:null}};}});
+  assert.equal((await handler(tick())).code,'idle');assert.equal(calls.length,1);
+  const {b,o}=calls[0];assert.equal(b.action,'claim_next');assert.equal(o.timeoutMs,5000);
+  assert.equal(b.token,createHmac('sha256',secret).update('asr-worker:claim-next:v1:'+b.run).digest('base64url'));
+});
+test('uncertain poll never retries or invokes paid ASR; invalid returned job proof cannot invoke ASR',async()=>{
+  for(const reply of [null,{status:503},{status:200,body:{}},{status:200,body:{job:{...claim(),...payload(),token:'x'.repeat(43)}}}]){
+    let count=0;const handler=createWorker({env,log:()=>{},sleep:async()=>assert.fail('poll retry sleep'),request:async()=>{count++;if(!reply)throw Error('network');return reply;}});
+    const r=await handler(tick());assert.ok(['poll_unconfirmed','poll_invalid'].includes(r.code));assert.equal(count,1);
+  }
+});
+test('claimed queue job skips legacy claim, validates source, issues one ASR and exact attempt callback',async()=>{
+  for(const badSource of [false,true]){
+    const p=payload(),calls=[];const handler=createWorker({env,log:()=>{},request:async(u,b,o)=>{calls.push({u,b,o});if(b.action==='claim_next')return {status:200,body:{job:{...claim(),...p,...(badSource?{sourceUrl:'https://bad.invalid/source'}:{})}}};if(u.includes('polza'))return {status:200,body:raw};return {status:200,body:{status:'completed'}};}});
+    assert.equal((await handler(tick())).code,badSource?'claim_invalid':'completed');
+    assert.equal(calls.filter(c=>c.b.action==='claim').length,0);assert.equal(calls.filter(c=>c.u.includes('polza')).length,badSource?0:1);
+    assert.equal(calls.at(-1).b.id,p.id);assert.equal(calls.at(-1).b.attempt,p.attempt);assert.equal(calls.at(-1).b.token,p.token);
+  }
+});
 function fixture(options={}){
   const calls=[],logs=[],pauses=[];let callbackAttempt=0;
   const handler=createWorker({env:{...env,...options.env},log:c=>logs.push(c),sleep:async ms=>pauses.push(ms),request:async(url,body,limits)=>{
