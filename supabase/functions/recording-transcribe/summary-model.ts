@@ -1,5 +1,5 @@
 import { GeminiError } from "./gemini.ts";
-import { geminiEndpoint } from "./provider-model.ts";
+import { geminiEndpoint, providerHttpClient } from "./provider-model.ts";
 import type { MeetingSummary, SummaryAction, SummaryBullet, SummaryNote } from "./summary-format.ts";
 import { confirmedParticipant, groundedOwner, groundText } from "./summary-people.ts";
 
@@ -103,6 +103,7 @@ export async function generateJson(
   let response: Response;
   try {
     response = await fetch(geminiEndpoint, {
+      client: providerHttpClient,
       method: "POST",
       headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
       body: JSON.stringify({

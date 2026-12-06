@@ -1,6 +1,6 @@
 import { partWindow } from "./audio-plan.ts";
 import { splitMp3 } from "./mp3-parts.ts";
-import { geminiEndpoint } from "./provider-model.ts";
+import { geminiEndpoint, providerHttpClient } from "./provider-model.ts";
 
 export type Segment = { speaker: string | null; start: number; end: number; text: string };
 
@@ -69,9 +69,12 @@ function normalize(raw: unknown, window: ReturnType<typeof partWindow>) {
       throw new GeminiError("chunk_incomplete", 502, "invalid_segment");
     }
     if (!part.text.trim()) continue;
+    // Out-of-window model continuation is not another utterance at the boundary.
+    if (part.start >= window.end - window.start || part.end <= 0) continue;
     const end = Math.max(window.boundary, Math.min(window.end, Math.max(part.start, part.end) + window.start));
     if (window.start < window.boundary && end <= window.boundary) continue;
     const start = Math.max(window.boundary, Math.min(end, part.start + window.start));
+    if (end <= start) continue;
     const speaker = typeof part.speaker === "string" ? part.speaker.match(/^speaker[_ -]?0*(\d{1,3})$/i) : null;
     segments.push({ speaker: speaker ? "speaker_" + Number(speaker[1]) : null, start, end, text: part.text.trim() });
   }
@@ -86,6 +89,7 @@ export async function recognizeAudioWindow(
   let response: Response;
   try {
     response = await fetch(geminiEndpoint, {
+      client: providerHttpClient,
       method: "POST",
       headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
       body: JSON.stringify({

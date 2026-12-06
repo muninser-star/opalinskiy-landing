@@ -2,6 +2,19 @@
 // Polza retired google/gemini-2.5-flash; verified with a synthetic request on 2026-12-06.
 export const geminiEndpoint = 'https://polza.ai/api/v1beta/models/google/gemini-2.5-flash-lite:generateContent';
 
+// Some edge-to-provider HTTP/2 requests stall while the same payload works locally.
+// Use the runtime's HTTP/1 transport with normal certificate verification.
+export const providerHttpClient = (() => {
+  try {
+    const client = Deno.createHttpClient({ http2: false });
+    console.info('transcription_transport', 'http1');
+    return client;
+  } catch {
+    console.warn('transcription_transport', 'default');
+    return undefined;
+  }
+})();
+
 export function shouldReduceAudioWindow(seconds: number, code: string, reason: string) {
   return seconds > 15 && (code === 'chunk_incomplete' || reason === 'TimeoutError' || reason === 'AbortError');
 }
