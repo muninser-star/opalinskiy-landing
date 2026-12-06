@@ -9,7 +9,7 @@ const target=t=>t.rule?.timer?.invokeFunction||t.rule?.timer?.invokeFunctionWith
 const noRetry=t=>!t.rule?.timer?.invokeFunctionWithRetry?.retrySettings||Object.keys(t.rule.timer.invokeFunctionWithRetry.retrySettings).length===0;
 async function main(){
  const action=process.argv[2];
- if(!['status','deploy-acceptance','deploy-production','private','timer-acceptance','timer-production','delete-acceptance'].includes(action))throw Error('ACTION_INVALID');
+ if(!['status','deploy-acceptance','deploy-production','private','timer-acceptance','timer-production','delete-acceptance','idle-probe'].includes(action))throw Error('ACTION_INVALID');
  const token=execFileSync('C:/Users/Денис/yandex-cloud/bin/yc.exe',['--config','C:/Users/Денис/.config/yandex-cloud/config.yaml','--retry','0','iam','create-token'],{encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:20000}).trim();
  const call=async(url,method='GET',body)=>{
   const r=await fetch(url,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(30000)});
@@ -48,18 +48,29 @@ async function main(){
   fs.writeFileSync(path.join(dir,'index.js'),source);fs.copyFileSync(path.join(__dirname,'package.json'),path.join(dir,'package.json'));
   const archive=execFileSync('python',['-c',"import io,sys,zipfile,pathlib; b=io.BytesIO(); z=zipfile.ZipFile(b,'w',zipfile.ZIP_DEFLATED); [(z.writestr(zipfile.ZipInfo(n,(1980,1,1,0,0,0)),(pathlib.Path(sys.argv[1])/n).read_bytes())) for n in ('index.js','package.json')]; z.close(); sys.stdout.buffer.write(b.getvalue())",dir],{stdio:['ignore','pipe','pipe']});
   const description='Recording v5 '+(acceptance?'acceptance410':'production')+' sha256:'+crypto.createHash('sha256').update(archive).digest('hex').slice(0,20);
-  let version=versions.find(v=>v.description===description&&v.status==='ACTIVE'&&JSON.stringify(v.environment)===JSON.stringify(environment));
+  let version=versions.find(v=>v.description===description&&['ACTIVE','CREATING'].includes(v.status)&&Object.keys(v.environment||{}).length===3&&Object.entries(environment).every(([k,value])=>v.environment[k]===value));
   if(!version){
    const op=await call(FAPI+'/versions','POST',{functionId:FN,runtime:'nodejs22',entrypoint:'index.handler',resources:{memory:'536870912'},executionTimeout:'1200s',environment,content:archive.toString('base64'),concurrency:'1',description,logOptions:{folderId:FOLDER,minLevel:'WARN'}});
    const id=op.metadata?.functionVersionId||op.metadata?.versionId;
    fs.writeFileSync(path.join(LOCAL,'worker-'+(acceptance?'acceptance':'production')+'-operation.json'),JSON.stringify({id:op.id,version:id,description}));
    if(!id)throw Error('CREATE_ACCEPTED_INSPECT_BEFORE_RETRY');
-   for(let n=0;n<24;n++){version=await call(FAPI+'/versions/'+id);if(version.status==='ACTIVE')break;if(version.status!=='CREATING')throw Error('VERSION_FAILED');await pause(2500);}
+   version={id,status:'CREATING'};
   }
+  for(let n=0;version.status==='CREATING'&&n<24;n++){version=await call(FAPI+'/versions/'+version.id);if(version.status==='ACTIVE')break;if(version.status!=='CREATING')throw Error('VERSION_FAILED');await pause(2500);}
   if(version?.status!=='ACTIVE'||version.executionTimeout!=='1200s'||version.resources?.memory!=='536870912'||version.asyncInvocationConfig||version.serviceAccountId)throw Error('VERSION_SETTINGS');
   await call(FAPI+'/versions/'+version.id+':setTag','POST',{tag});
   const metadata={id:version.id,tag,status:version.status,timeout:version.executionTimeout,memory:version.resources.memory,sourceSha:crypto.createHash('sha256').update(source).digest('hex')};
   fs.writeFileSync(path.join(LOCAL,'worker-'+(acceptance?'acceptance':'production')+'-version.json'),JSON.stringify(metadata));console.log(JSON.stringify(metadata));
+ }else if(action==='idle-probe'){
+  if(!process.argv.includes('--paused-no-queued-confirmed'))throw Error('EMPTY_QUEUE_CONFIRMATION_REQUIRED');
+  const cfg=JSON.parse(fs.readFileSync(path.join(LOCAL,'private-worker-config.json'),'utf8'));
+  const payload={kind:'recording-asr-tick-v1',token:crypto.createHmac('sha256',cfg.ASR_WORKER_SECRET).update('asr-worker:tick:v1').digest('base64url')};
+  const start=Date.now();
+  const r=await fetch('https://functions.yandexcloud.net/'+FN+'?tag='+PROD,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(15000)});
+  const result=await r.json().catch(()=>({}));
+  if(r.status!==200||result.code!=='idle'||!Number.isFinite(result.durationMs))throw Error('IDLE_NOT_CONFIRMED');
+  const metadata={kind:'authenticated HTTPS invocation of pinned production idle code, not Timer latency',wallMs:Date.now()-start,workerMs:result.durationMs,http:r.status,code:result.code,at:new Date().toISOString()};
+  fs.writeFileSync(path.join(LOCAL,'worker-idle-probe.json'),JSON.stringify(metadata));console.log(JSON.stringify(metadata));
  }else if(action==='private'){
   if(!process.argv.includes('--paused-no-active-confirmed'))throw Error('PAUSED_CONFIRMATION_REQUIRED');
   let acl=(await call(FAPI+'/functions/'+FN+':listAccessBindings')).accessBindings||[];
@@ -76,7 +87,11 @@ async function main(){
   if(smokeBody.code==='forbidden')throw Error('PRIVATE_PLATFORM_NOT_CONFIRMED');
   console.log(JSON.stringify({private:true,public_http:smoke.status,function:FN,sa:SA}));
  }else if(action==='delete-acceptance'){
-  for(const t of ownTimers.filter(t=>t.name==='recording-asr-acceptance-410')){if(target(t)?.functionId!==FN)throw Error('TIMER_OWNERSHIP');await call(TAPI+'/triggers/'+t.id,'DELETE');console.log(JSON.stringify({deleted:t.id}));}
+  for(const t of ownTimers.filter(t=>t.name==='recording-asr-acceptance-410')){
+   if(target(t)?.functionId!==FN)throw Error('TIMER_OWNERSHIP');await call(TAPI+'/triggers/'+t.id,'DELETE');
+   let removed=false;for(let n=0;n<12;n++){if(!(await allTimers()).some(x=>x.id===t.id)){removed=true;break;}await pause(1000);}
+   if(!removed)throw Error('TIMER_DELETE_NOT_CONFIRMED');console.log(JSON.stringify({deleted:t.id,confirmed:true}));
+  }
  }else{
   const acceptance=action==='timer-acceptance',tag=acceptance?ACCEPT:PROD,name=acceptance?'recording-asr-acceptance-410':'recording-asr-production';
   versions=(await call(FAPI+'/versions?functionId='+FN)).versions||[];if(!versions.some(v=>v.status==='ACTIVE'&&v.tags?.includes(tag)))throw Error('TAG_NOT_READY');

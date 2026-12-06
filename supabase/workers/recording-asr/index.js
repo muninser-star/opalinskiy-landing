@@ -38,7 +38,8 @@ function validToken(payload,secret){
 }
 function validClaim(body){
   if(!body || body.model!==MODEL || typeof body.sourceUrl!=='string' || body.timeoutSeconds!==1080 ||
-    !Number.isFinite(body.durationSeconds)||body.durationSeconds<=0||body.durationSeconds>10800)return false;
+    // Container timestamp/padding tolerance only; Edge validates upload and actual ASR duration.
+    !Number.isFinite(body.durationSeconds)||body.durationSeconds<=0||body.durationSeconds>10810.8)return false;
   try{
     const u=new URL(body.sourceUrl);
     return u.protocol==='https:' && u.hostname==='cuhplpukqhdfutcymtmv.supabase.co' && !u.port && !u.username && !u.password &&

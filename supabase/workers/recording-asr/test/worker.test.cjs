@@ -63,7 +63,9 @@ test('duplicate/stale claim 409 never calls paid ASR or complete',async()=>{
   const f=fixture({claimStatus:409}),r=await f.handler(payload());assert.equal(r.code,'ignored');assert.equal(f.calls.length,1);
 });
 test('signed source origin/path, duration, model and provider timeout are strict before paid request',async()=>{
-  for(const bad of [{...claim(),sourceUrl:'https://attacker.invalid/audio?token=synthetic'},{...claim(),sourceUrl:claim().sourceUrl.replace('/sign/','/public/')},{...claim(),sourceUrl:claim().sourceUrl.replace('https:','http:')},{...claim(),sourceUrl:claim().sourceUrl.replace('?token=synthetic','')},{...claim(),durationSeconds:10801},{...claim(),model:'other'},{...claim(),timeoutSeconds:1200}]){
+  assert.equal(validClaim({...claim(),durationSeconds:10800.018866}),true);
+  assert.equal(validClaim({...claim(),durationSeconds:10810.8}),true);
+  for(const bad of [{...claim(),sourceUrl:'https://attacker.invalid/audio?token=synthetic'},{...claim(),sourceUrl:claim().sourceUrl.replace('/sign/','/public/')},{...claim(),sourceUrl:claim().sourceUrl.replace('https:','http:')},{...claim(),sourceUrl:claim().sourceUrl.replace('?token=synthetic','')},{...claim(),durationSeconds:10810.80001},{...claim(),model:'other'},{...claim(),timeoutSeconds:1200}]){
     assert.equal(validClaim(bad),false);const f=fixture({claim:bad});assert.equal((await f.handler(payload())).code,'claim_invalid');assert.equal(f.calls.filter(x=>x.url.includes('polza')).length,0);assert.equal(f.calls.at(-1).body.code,'whole_asr_rejected');
   }
 });
