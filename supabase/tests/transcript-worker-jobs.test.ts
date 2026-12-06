@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.58.0';
-import {advanceWorkerLifecycle,claimNextProof,dispatchWholeWorker,enqueueWholeWorker,handleClaimNext,handleWorkerAction,validClaimNextProof,validWorkerProof,workerProof,workerSnapshotFields} from '../functions/recording-transcribe/worker-jobs.ts';
+import {advanceWorkerLifecycle,claimNextProof,dispatchWholeWorker,enqueueWholeWorker,handleClaimNext,handleWorkerAction,safeWorkerFailureCode,validClaimNextProof,validWorkerProof,workerProof,workerSnapshotFields} from '../functions/recording-transcribe/worker-jobs.ts';
 
 const id='11111111-1111-4111-8111-111111111111';
 const attempt='22222222-2222-4222-8222-222222222222';
 const other='33333333-3333-4333-8333-333333333333';
 const secret='synthetic-server-worker-secret-1234567890';
 const endpoint='https://functions.yandexcloud.net/d4ebthmteouf5hgcq5bl';
+Deno.test('worker diagnostic codes preserve exact bounded HTTP status without claiming ambiguous outcomes are unpaid',()=>{
+ for(const code of ['whole_asr_claim_invalid','whole_asr_provider_http_400','whole_asr_provider_http_415','whole_asr_provider_http_202_unknown','whole_asr_provider_http_302_unknown','whole_asr_provider_http_408_unknown','whole_asr_provider_http_503_unknown'])assert.equal(safeWorkerFailureCode(code),code);
+ for(const value of ['whole_asr_provider_http_408','whole_asr_provider_http_503','whole_asr_provider_http_600_unknown','whole_asr_provider_http_400_unknown','whole_asr_provider_http_400 secret-url','https://secret.invalid',{},null])assert.equal(safeWorkerFailureCode(value),'whole_asr_unknown');
+});
 function fixture(){
   const row:Record<string,unknown>={id,state:'processing',error_code:'whole_worker_dispatched',asr_attempt:attempt,
     part_lease:attempt,retry_at:new Date(Date.now()+22*60_000).toISOString(),duration_seconds:151,
@@ -24,6 +28,16 @@ function fixture(){
   return {row,db,queries:()=>queries};
 }
 const raw={duration:151,text:'[S0] Первый. [S1] Второй.',segments:[{start:0,end:2,text:'Первый.'},{start:145,end:150,text:'Второй.'}]};
+
+Deno.test('authenticated diagnostic callbacks retain the source and reject arbitrary provider strings',async()=>{
+ const token=await workerProof(secret,id,attempt);
+ for(const code of ['whole_asr_claim_invalid','whole_asr_provider_http_400','whole_asr_provider_http_415','whole_asr_provider_http_202_unknown','whole_asr_provider_http_408_unknown','whole_asr_provider_http_503_unknown','secret provider body']){
+  const f=fixture();f.row.error_code='whole_worker_started';
+  const r=await handleWorkerAction(f.db,{action:'fail',id,attempt,token,code},secret,async()=>{throw new Error('no source access');},async()=>{throw new Error('no source deletion');});
+  assert.equal(r.status,200);assert.equal(f.row.state,'failed');assert.equal(f.row.audio_removed,false);
+  assert.equal(f.row.error_code,safeWorkerFailureCode(code));assert.equal(f.row.part_lease,null);
+ }
+});
 
 Deno.test('worker proof binds both job and attempt and rejects malformed/foreign authorization',async()=>{
   const token=await workerProof(secret,id,attempt);

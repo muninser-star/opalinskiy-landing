@@ -51,6 +51,16 @@ export async function validWorkerProof(secret:string,id:unknown,attempt:unknown,
 const reply=(body:object,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const failure=(code:string,status:number)=>reply({code},status);
 
+export function safeWorkerFailureCode(value:unknown){
+  const allowed=['whole_asr_unknown','whole_asr_claim_invalid','polza_balance','polza_busy','polza_key_rejected','whole_asr_rejected'];
+  if(typeof value!=='string')return 'whole_asr_unknown';
+  if(allowed.includes(value))return value;
+  const match=/^whole_asr_provider_http_([1-5]\d{2})(_unknown)?$/.exec(value);
+  if(!match)return 'whole_asr_unknown';
+  const status=Number(match[1]),known=status>=400&&status<500&&status!==408;
+  return known?!match[2]?value:'whole_asr_unknown':match[2]?value:'whole_asr_unknown';
+}
+
 export async function claimNextProof(secret:string,run:string,issuedAt:number){
   return b64(await crypto.subtle.sign('HMAC',await signingKey(secret),bytes('asr-worker:claim-next:v1:'+run+':'+issuedAt)));
 }
@@ -155,8 +165,7 @@ export async function handleWorkerAction(db:SupabaseClient,body:Record<string,un
         provider_result_duration:result.duration,provider_result_saved:true,error_code:null,retry_count:0};
     }catch{patch={state:'failed',error_code:'whole_asr_invalid'};}
   }else{
-    const allowed=['whole_asr_unknown','polza_balance','polza_busy','polza_key_rejected','whole_asr_rejected'];
-    patch={state:'failed',error_code:allowed.includes(String(body.code))?body.code:'whole_asr_unknown'};
+    patch={state:'failed',error_code:safeWorkerFailureCode(body.code)};
   }
   const {data:saved,error:saveError}=await db.from('transcription_jobs').update({...patch,
     part_lease:null,retry_at:null,updated_at:new Date().toISOString(),
