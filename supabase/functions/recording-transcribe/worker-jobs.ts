@@ -9,6 +9,29 @@ export type WorkerJob = {
 };
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const isWorkerPending=(code:string|null)=>code==='whole_worker_dispatched'||code==='whole_worker_started';
+export const isWorkerQueued=(code:string|null)=>code==='whole_worker_queued';
+export function workerSnapshotFields(job:{error_code:string|null;retry_at:string|null}){
+  return {processingMode:isWorkerQueued(job.error_code)?'whole_queue':isWorkerPending(job.error_code)?'whole_worker':
+    job.error_code==='whole_asr_started'?'whole_edge':'legacy_chunks',
+    ...(isWorkerPending(job.error_code)||isWorkerQueued(job.error_code)?{processingDeadline:job.retry_at}:{}),
+  };
+}
+export async function advanceWorkerLifecycle(db:SupabaseClient,job:WorkerJob,now=Date.now()):Promise<WorkerJob>{
+  if(!(isWorkerPending(job.error_code)||isWorkerQueued(job.error_code))||job.retry_at&&Date.parse(job.retry_at)>now)return job;
+  let query=db.from('transcription_jobs').update({state:'failed',
+    error_code:isWorkerQueued(job.error_code)?'whole_asr_queue_expired':'whole_asr_unknown',
+    part_lease:null,retry_at:null,updated_at:new Date(now).toISOString(),
+  }).eq('id',job.id).eq('state',job.state).eq('error_code',job.error_code!);
+  query=job.asr_attempt===null?query.is('asr_attempt',null):query.eq('asr_attempt',job.asr_attempt);
+  query=job.part_lease===null?query.is('part_lease',null):query.eq('part_lease',job.part_lease);
+  query=job.retry_at===null?query.is('retry_at',null):query.eq('retry_at',job.retry_at);
+  const {data,error}=await query.select('*').maybeSingle();
+  if(error)throw error;
+  if(data)return data as WorkerJob;
+  const fresh=await db.from('transcription_jobs').select('*').eq('id',job.id).maybeSingle();
+  if(fresh.error)throw fresh.error;
+  return fresh.data as WorkerJob??job;
+}
 const bytes=(text:string)=>new TextEncoder().encode(text);
 const b64=(buffer:ArrayBuffer)=>btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 async function signingKey(secret:string){
@@ -27,6 +50,46 @@ export async function validWorkerProof(secret:string,id:unknown,attempt:unknown,
 }
 const reply=(body:object,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const failure=(code:string,status:number)=>reply({code},status);
+
+export async function claimNextProof(secret:string,run:string,issuedAt:number){
+  return b64(await crypto.subtle.sign('HMAC',await signingKey(secret),bytes('asr-worker:claim-next:v1:'+run+':'+issuedAt)));
+}
+export async function validClaimNextProof(secret:string,body:Record<string,unknown>,now=Date.now()){
+  const {run,issuedAt,token}=body;
+  if(secret.length<32||typeof run!=='string'||!uuid.test(run)||!Number.isSafeInteger(issuedAt)||
+    Math.abs(now/1000-Number(issuedAt))>300||typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))return false;
+  try{
+    const signature=Uint8Array.from(atob(token.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+    return await crypto.subtle.verify('HMAC',await signingKey(secret),signature,
+      bytes('asr-worker:claim-next:v1:'+run+':'+issuedAt));
+  }catch{return false;}
+}
+export async function enqueueWholeWorker(db:SupabaseClient,job:WorkerJob){
+  const {error}=await db.from('transcription_jobs').update({asr_attempt:job.part_lease,
+    error_code:'whole_worker_queued',retry_at:new Date(Date.now()+10*60_000).toISOString(),
+    updated_at:new Date().toISOString(),
+  }).eq('id',job.id).eq('state',job.state).eq('part_lease',job.part_lease!);
+  if(error)throw error;
+}
+export async function handleClaimNext(db:SupabaseClient,body:Record<string,unknown>,secret:string,mode:string|undefined,
+  sourceUrl:(path:string)=>Promise<string|null>){
+  if(!await validClaimNextProof(secret,body))return failure('forbidden',403);
+  if(mode!=='timer')return reply({job:null});
+  const {data,error}=await db.rpc('claim_next_transcription_worker',{p_run:body.run});
+  if(error)throw error;
+  const job=(Array.isArray(data)?data[0]:null)as WorkerJob|undefined;
+  if(!job)return reply({job:null});
+  const signed=await sourceUrl(job.audio_path);
+  if(!signed){
+    const {error:failed}=await db.from('transcription_jobs').update({state:'failed',error_code:'storage_signing',part_lease:null,retry_at:null,updated_at:new Date().toISOString()})
+      .eq('id',job.id).eq('state','processing').eq('asr_attempt',job.asr_attempt!)
+      .eq('error_code','whole_worker_started');
+    if(failed)throw failed;
+    return failure('storage_signing',502);
+  }
+  return reply({job:{id:job.id,attempt:job.asr_attempt,token:await workerProof(secret,job.id,job.asr_attempt!),
+    sourceUrl:signed,model:'ai-sage/gigaam-v3-diarize',durationSeconds:job.duration_seconds,timeoutSeconds:1080}});
+}
 
 export async function dispatchWholeWorker(db:SupabaseClient,job:WorkerJob,url:string,secret:string){
   const parsed=new URL(url);

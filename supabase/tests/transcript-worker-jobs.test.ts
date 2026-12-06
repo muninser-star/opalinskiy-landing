@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.58.0';
-import {dispatchWholeWorker,handleWorkerAction,validWorkerProof,workerProof} from '../functions/recording-transcribe/worker-jobs.ts';
+import {advanceWorkerLifecycle,claimNextProof,dispatchWholeWorker,enqueueWholeWorker,handleClaimNext,handleWorkerAction,validClaimNextProof,validWorkerProof,workerProof,workerSnapshotFields} from '../functions/recording-transcribe/worker-jobs.ts';
 
 const id='11111111-1111-4111-8111-111111111111';
 const attempt='22222222-2222-4222-8222-222222222222';
@@ -18,6 +18,7 @@ function fixture(){
       if(patch)Object.assign(row,patch);return{data:structuredClone(row),error:null};};
     const query={select(){return query;},update(value:Record<string,unknown>){patch=value;return query;},
       eq(key:string,value:unknown){filters.push([key,value]);return query;},maybeSingle:async()=>execute(),
+      is(key:string,value:unknown){filters.push([key,value]);return query;},
       then(resolve: (value:unknown)=>unknown,reject:(reason:unknown)=>unknown){return Promise.resolve(execute()).then(resolve,reject);}};
     return query;}} as unknown as SupabaseClient;
   return {row,db,queries:()=>queries};
@@ -32,6 +33,57 @@ Deno.test('worker proof binds both job and attempt and rejects malformed/foreign
   const f=fixture();
   const denied=await handleWorkerAction(f.db,{action:'claim',id,attempt,token:'invalid'},secret,async()=>null,async()=>{});
   assert.equal(denied.status,403);assert.equal(f.queries(),0);
+});
+Deno.test('actual worker snapshot and lifecycle preserve future queue deadline and expire only unchanged queue',async()=>{
+  const f=fixture();f.row.error_code='whole_worker_queued';
+  const future=structuredClone(f.row);
+  const fields=workerSnapshotFields(future as never);
+  assert.equal(fields.processingMode,'whole_queue');assert.equal(fields.processingDeadline,f.row.retry_at);
+  await advanceWorkerLifecycle(f.db,future as never);assert.equal(f.queries(),0);
+  f.row.retry_at=new Date(1).toISOString();
+  const expired=await advanceWorkerLifecycle(f.db,structuredClone(f.row)as never);
+  assert.equal(expired.error_code,'whole_asr_queue_expired');assert.equal(expired.state,'failed');
+  assert.equal(expired.part_lease,null);
+});
+Deno.test('stale queue expiry cannot overwrite an RPC claim; stale running expiry cannot overwrite completion',async()=>{
+  const f=fixture();f.row.error_code='whole_worker_queued';f.row.retry_at=new Date(1).toISOString();
+  const oldQueue=structuredClone(f.row);
+  f.row.error_code='whole_worker_started';f.row.retry_at=new Date(Date.now()+22*60_000).toISOString();
+  const fresh=await advanceWorkerLifecycle(f.db,oldQueue as never);
+  assert.equal(fresh.error_code,'whole_worker_started');assert.equal(f.row.state,'processing');
+  f.row.retry_at=new Date(1).toISOString();const oldStarted=structuredClone(f.row);
+  f.row.state='completed';f.row.error_code=null;f.row.part_lease=null;
+  const completed=await advanceWorkerLifecycle(f.db,oldStarted as never);
+  assert.equal(completed.state,'completed');assert.equal(f.row.error_code,null);
+});
+Deno.test('claim_next proof expires independently of the seven-day run ledger',async()=>{
+  const issuedAt=Math.floor(Date.now()/1000),token=await claimNextProof(secret,other,issuedAt);
+  const body={run:other,issuedAt,token};
+  assert.equal(await validClaimNextProof(secret,body,issuedAt*1000),true);
+  assert.equal(await validClaimNextProof(secret,body,(issuedAt+301)*1000),false);
+  assert.equal(await validClaimNextProof(secret,body,(issuedAt+7*86400)*1000),false);
+  assert.equal(await validClaimNextProof(secret,{...body,issuedAt:issuedAt+1},issuedAt*1000),false);
+});
+Deno.test('paused claim_next cannot touch RPC or source; active claim signs only a successfully claimed job',async()=>{
+  const issuedAt=Math.floor(Date.now()/1000),token=await claimNextProof(secret,other,issuedAt);
+  const body={run:other,issuedAt,token};let rpcCalls=0,sourceCalls=0,hasClaimed=false;
+  const f=fixture();
+  const db={rpc:async()=>{rpcCalls++;hasClaimed=true;return{data:[f.row],error:null};}}as unknown as SupabaseClient;
+  const source=async()=>{assert.equal(hasClaimed,true);sourceCalls++;return'https://example.invalid/signed';};
+  assert.deepEqual(await(await handleClaimNext(db,body,secret,'paused',source)).json(),{job:null});
+  assert.equal(rpcCalls,0);assert.equal(sourceCalls,0);
+  const result=await handleClaimNext(db,body,secret,'timer',source);
+  assert.equal(result.status,200);assert.equal((await result.json()).job.id,id);
+  assert.equal(rpcCalls,1);assert.equal(sourceCalls,1);
+});
+Deno.test('enqueue stores a ten-minute unstarted queue without any network dispatch',async()=>{
+  const f=fixture();f.row.error_code=null;let called=false;const original=globalThis.fetch;
+  globalThis.fetch=async()=>{called=true;throw new Error('must not dispatch');};
+  try{
+    await enqueueWholeWorker(f.db,f.row as never);
+    assert.equal(f.row.error_code,'whole_worker_queued');assert.equal(f.row.asr_attempt,attempt);
+    assert.ok(Date.parse(String(f.row.retry_at))-Date.now()<=600000);assert.equal(called,false);
+  }finally{globalThis.fetch=original;}
 });
 Deno.test('only one authenticated claim receives the source; repeated completion is idempotent',async()=>{
   const f=fixture();const token=await workerProof(secret,id,attempt);let signed=0,removed=0;
