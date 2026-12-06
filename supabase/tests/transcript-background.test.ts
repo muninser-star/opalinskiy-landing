@@ -1,8 +1,50 @@
 import assert from "node:assert/strict";
 import { backgroundRetry } from "../functions/recording-transcribe/background-retry.ts";
-import { generateMeetingSummary } from "../functions/recording-transcribe/summary-model.ts";
+import { extractSummaryBlock, generateMeetingSummary } from "../functions/recording-transcribe/summary-model.ts";
 import { confirmedParticipant } from "../functions/recording-transcribe/summary-people.ts";
 import { makeTranscript, sendDocument } from "../functions/recording-transcribe/telegram-delivery.ts";
+
+Deno.test("summary prioritizes confirmed calendar agreements without promoting proposals or losing time during name grounding", async () => {
+  const originalFetch=globalThis.fetch;
+  const transcript="Спикер 1: Меня зовут Сергей. Следующая встреча во вторник в 16:00.\n"+
+    "Спикер 2: Согласовано. Бюджет 7000 рублей. У нас два открытых вопроса.\n"+
+    "Спикер 1: Предлагаю ещё пятницу, но это пока не согласовано.";
+  const input={blocks:[transcript],title:"",date:"",sourceName:"synthetic-calendar",participants:[],facilitated:false};
+  let calls=0;
+  const prompts:string[]=[];
+  try{
+    globalThis.fetch=async(_url,request)=>{
+      calls++;
+      const body=JSON.parse(String(request?.body));
+      const rules=body.contents[0].parts[0].text;
+      const source=JSON.parse(body.contents[0].parts[1].text);
+      assert.equal(source.transcript,transcript);
+      prompts.push(rules);
+      const model=calls===1?{topic:"Проверка",date:null,participants:["Сергей"],evidence:["Решение: следующая встреча во вторник в 16:00; согласовано."]}:{
+        title:"Проверка",date:null,participants:["Сергей"],personMentions:["Сергей Тестов"],
+        decisions:[{text:"Сергей Тестов подтвердил встречу во вторник в 16:00.",highlight:"во вторник"}],
+        thoughts:[{text:"Бюджет 7000 рублей, два открытых вопроса.",highlight:"7000"},{text:"Предложение встретиться в пятницу пока не согласовано.",highlight:"не согласовано"}],
+        questions:[],actions:[{owner:"Сергей Тестов",ownerEvidence:"Меня зовут Сергей.",task:"Провести встречу",due:"во вторник в 16:00",highlight:"встречу",request:false,requestRecipient:null,requestEvidence:null}],notes:[],
+      };
+      return Response.json({candidates:[{finishReason:"STOP",content:{parts:[{text:JSON.stringify(model)}]}}]});
+    };
+    const extracted=await extractSummaryBlock("fixture",input,0);
+    const result=await generateMeetingSummary("fixture",input,[extracted]);
+    assert.equal(calls,2); // Existing extraction and synthesis only; no repair request.
+    for(const rules of prompts){
+      assert.match(rules,/календарные договор[её]нности/iu);
+      assert.match(rules,/не подменяй.*дату текущей встречи/iu);
+      assert.match(rules,/предложение без подтверждения/iu);
+    }
+    assert.equal(result.date,null);
+    assert.equal(result.actions[0].due,"во вторник в 16:00");
+    assert.equal(result.actions[0].owner,null);
+    assert.match(result.decisions[0].text,/Сергей подтвердил встречу во вторник в 16:00/u);
+    assert.ok(!JSON.stringify(result).includes("Тестов"));
+    assert.ok(!JSON.stringify(result.decisions).includes("пятницу"));
+    assert.match(JSON.stringify(result.thoughts),/пока не согласовано/u);
+  }finally{globalThis.fetch=originalFetch;}
+});
 
 Deno.test("summary grounds names and owners in the current recording", async () => {
   const originalFetch = globalThis.fetch;
