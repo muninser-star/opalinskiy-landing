@@ -5,7 +5,8 @@ Implementation plan and contract: ТЗ-004 v3, approved separately before coding
 ## Runtime and limits
 
 - New function recording-asr-worker; nodejs22, entrypoint index.handler, 512 MB, timeout 20m, concurrency 1, no provisioned instances.
-- Asynchronous invocation ?integration=async, zero platform retries. A dedicated recording-asr-invoker service account has only invoker permission on this new function, no key or folder role. Existing funvoyage resources are untouched.
+- Current v4 candidate uses ordinary HTTPS POST, without ?integration=async, runtime service account or platform async config. Edge waits at most 15s and never blindly repeats dispatch; the durable claim and the callback remain authoritative. Continued execution after client disconnect is a hypothesis requiring the long synthetic test, not a claimed platform SLA.
+- Original Preview async configuration returned cloud API403 and is not enabled. The task created a narrow recording-asr-invoker service account with only functions.functionInvoker on this worker, plus scoped iam.serviceAccounts.user for the deployment caller on that new account. No keys/folder roles were created; unused bindings/account are removed after the v4 test. Existing funvoyage resources are untouched. The old serverless.functions.invoker role is deprecated.
 - One provider POST, 18m deadline including response read; max raw response 2 MiB. Callback at most 3 attempts × 15s with 2s pauses. Combined worst-case claim + ASR + completion is under 20m.
 - Compute upper estimate at 6.48 RUB/GB×hour: 0.5 GB × 20/60 hour = **1.08 RUB per full-timeout invocation**, before monthly free allowance, plus provider cost/possible traffic. No subscription or always-on server. This is a cost estimate, not a three-hour acceptance claim.
 
@@ -24,6 +25,8 @@ Only ASR_WORKER_SECRET, POLZA_API_KEY and CALLBACK_URL are deployed as server en
 ## Tests and deployment
 
 Run `npm test` (Node built-in test runner, no third-party dependencies). Tests use synthetic payloads and fully mocked transport, including duplicate delivery, HMAC, source URL validation, callback retry, timeout and result size limits. Cloud verification and actual tested audio/size limits are recorded separately after deployment. Do not claim three-hour or 50 MB acceptance based on a short synthetic sample.
+
+`deploy.py` is the CLI path; `deploy-rest.py` is a sanitized REST fallback for yc SDK endpoint-discovery failures. Both capture secrets in memory without printing them. Ordinary sync HTTPS is the default; `--configure-async` is reserved for a future explicitly enabled Preview configuration. REST resume checks source archive digest, environment and runtime/async settings before reusing a creating/active version. Local deployment metadata/config/error files live outside this package and are excluded from the git commit. The current diagnostic version must not be announced as ready for Preview async dispatch.
 
 Rollback is a previous worker version / disabling the new dispatch in Edge; never revert recordings or job results. A process kill has no in-worker recovery guarantee; Edge attempt deadline preserves source and terminates unknown. Late callbacks and duplicate deliveries must be rejected/idempotently acknowledged by Edge.
 

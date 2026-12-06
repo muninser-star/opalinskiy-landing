@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import zipfile
+import re
 
 YC = Path('C:/Users/Денис/yandex-cloud/bin/yc.exe')
 CONFIG = Path('C:/Users/Денис/.config/yandex-cloud/config.yaml')
@@ -15,6 +16,7 @@ ROOT = Path(__file__).resolve().parent
 LOCAL = ROOT.parents[3]
 PRIVATE = LOCAL / 'private-worker-config.json'
 EXPECTED_CALLBACK = 'https://cuhplpukqhdfutcymtmv.supabase.co/functions/v1/recording-transcribe?feature=asr-worker'
+REDACT = []
 
 
 def run(*arguments):
@@ -23,6 +25,12 @@ def run(*arguments):
     if result.returncode:
         # stderr can include the original request/environment. Only fixed diagnostic codes escape.
         reason = next((x for x in ('PERMISSION_DENIED', 'UNAUTHENTICATED', 'RESOURCE_EXHAUSTED', 'INVALID_ARGUMENT', 'NOT_FOUND') if x in result.stderr.upper()), 'CLI_FAILURE')
+        diagnostic = result.stderr
+        for value in REDACT:
+            diagnostic = diagnostic.replace(value, '[REDACTED]')
+        diagnostic = re.sub(r'(?i)(bearer\s+|token[=:]\s*|oauth[=:]\s*)[^\s,]+', r'\1[REDACTED]', diagnostic)
+        # Keep diagnostic local, outside the package/git. No CLI stdout is stored.
+        (LOCAL / 'worker-deploy-error.txt').write_text('operation=' + ' '.join(arguments[:4]) + '\n' + diagnostic, encoding='utf-8')
         raise RuntimeError(reason)
     try:
         return json.loads(result.stdout) if result.stdout.strip() else {}
@@ -31,7 +39,9 @@ def run(*arguments):
 
 
 def deploy():
+    configure_async = '--configure-async' in sys.argv
     secrets = json.loads(PRIVATE.read_text(encoding='utf-8'))
+    REDACT.extend(value for value in secrets.values() if isinstance(value, str) and value)
     assert set(('ASR_WORKER_SECRET', 'POLZA_API_KEY', 'CALLBACK_URL')) <= set(secrets), 'CONFIG_KEYS'
     assert len(secrets['ASR_WORKER_SECRET']) >= 32 and secrets['POLZA_API_KEY'], 'CONFIG_VALUES'
     assert secrets['CALLBACK_URL'] == EXPECTED_CALLBACK, 'CALLBACK_CONFIG'
@@ -46,15 +56,17 @@ def deploy():
     else:
         function = run('serverless', 'function', 'create', FUNCTION, '--description', 'Dedicated whole-file audio worker; no family database access', '--labels', 'component=recording-asr,managed-by=codex')
     fid = function['id']
-    accounts = run('iam', 'service-account', 'list')
-    found = [a for a in accounts if a.get('name') == ACCOUNT]
-    if found:
-        account = found[0]
-        assert account.get('labels', {}).get('component') == 'recording-asr', 'ACCOUNT_OWNERSHIP'
-    else:
-        account = run('iam', 'service-account', 'create', ACCOUNT, '--description', 'Async invoke only recording-asr-worker; no keys or folder roles', '--labels', 'component=recording-asr,managed-by=codex')
-    aid = account['id']
-    run('serverless', 'function', 'add-access-binding', fid, '--role', ROLE, '--service-account-id', aid)
+    aid = None
+    if configure_async:
+        accounts = run('iam', 'service-account', 'list')
+        found = [a for a in accounts if a.get('name') == ACCOUNT]
+        if found:
+            account = found[0]
+            assert account.get('labels', {}).get('component') == 'recording-asr', 'ACCOUNT_OWNERSHIP'
+        else:
+            account = run('iam', 'service-account', 'create', ACCOUNT, '--description', 'Async invoke only recording-asr-worker; no keys or folder roles', '--labels', 'component=recording-asr,managed-by=codex')
+        aid = account['id']
+        run('serverless', 'function', 'add-access-binding', fid, '--role', ROLE, '--service-account-id', aid)
     # Public transport is required by Edge; payload HMAC is checked before any ASR.
     run('serverless', 'function', 'add-access-binding', fid, '--role', ROLE, '--subject', 'system:allUsers')
     archive = LOCAL / 'recording-asr-worker.zip'
@@ -66,8 +78,8 @@ def deploy():
                   '--runtime', 'nodejs22', '--entrypoint', 'index.handler', '--memory', '512MB',
                   '--execution-timeout', '1200s', '--source-path', str(archive),
                   '--environment', environment, '--concurrency', '1',
-                  '--async-max-retries', '0', '--async-service-account-id', aid,
-                  '--min-log-level', 'warn', '--description', 'Whole-file Polza ASR, HMAC+claim, one provider POST, 18m deadline')
+                  '--min-log-level', 'warn', '--description', 'Whole-file Polza ASR, HMAC+claim, one provider POST, 18m deadline',
+                  *(['--async-max-retries', '0', '--async-service-account-id', aid] if configure_async else []))
     assert version.get('runtime') == 'nodejs22', 'RUNTIME_CHECK'
     assert str(version.get('execution_timeout')) in ('1200s', '1200'), 'TIMEOUT_CHECK'
     after = {f['id']: f for f in run('serverless', 'function', 'list') if f.get('name') != FUNCTION}
@@ -76,7 +88,8 @@ def deploy():
         'function_id': fid, 'version_id': version['id'], 'runtime': version['runtime'],
         'memory': version.get('resources', {}).get('memory'), 'timeout': version['execution_timeout'],
         'async_service_account_id': aid, 'async_max_retries': 0,
-        'url': 'https://functions.yandexcloud.net/' + fid + '?integration=async',
+        'url': 'https://functions.yandexcloud.net/' + fid + ('?integration=async' if configure_async else ''),
+        'invocation': 'preview_async' if configure_async else 'sync_https',
         'other_functions_unchanged': True,
     }
     (LOCAL / 'worker-deployment.json').write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding='utf-8')
