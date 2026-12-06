@@ -1,4 +1,4 @@
-import { recognizeAudioWindow, GeminiError } from '../functions/recording-transcribe/gemini.ts';
+import { appendAudioWindow, recognizeAudioWindow, GeminiError } from '../functions/recording-transcribe/gemini.ts';
 import { generateJson } from '../functions/recording-transcribe/summary-model.ts';
 import { providerHttpClient, resumableRawSubmission, shouldReduceAudioWindow } from '../functions/recording-transcribe/provider-model.ts';
 
@@ -6,6 +6,14 @@ function equal(actual: unknown, expected: unknown) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(JSON.stringify({actual,expected}));
 }
 const window = {start: 0,boundary: 0,end: 10};
+Deno.test('an identical utterance split at a window boundary is merged without deleting deliberate repetitions',()=>{
+  const prior=[{speaker:'speaker_1',start:118,end:120,text:'Я пришлю приглашение сегодня.'}];
+  const current=[{speaker:'speaker_1',start:120,end:120.75,text:'Я пришлю приглашение сегодня.'}];
+  equal(appendAudioWindow(prior,current,120),[{speaker:'speaker_1',start:118,end:120.75,text:'Я пришлю приглашение сегодня.'}]);
+  equal(prior[0].end,120);
+  equal(appendAudioWindow(prior,[{...current[0],start:123,end:125}],120).length,2);
+  equal(appendAudioWindow(prior,[{...current[0],speaker:'speaker_2'}],120).length,2);
+});
 Deno.test('manual recovery only accepts untouched raw fallback failures, never async legacy or saved progress',()=>{
   const raw={source_kind:'raw',part_count:10,provider_id:null,parts_done:0,part_piece:0,piece_offset_seconds:0,segments:[],error_code:'submission_unknown'};
   equal(resumableRawSubmission(raw),true);

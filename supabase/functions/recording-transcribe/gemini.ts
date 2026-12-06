@@ -4,6 +4,17 @@ import { geminiEndpoint, providerHttpClient } from "./provider-model.ts";
 
 export type Segment = { speaker: string | null; start: number; end: number; text: string };
 
+export function appendAudioWindow(prior: Segment[], recognized: Segment[], boundary: number): Segment[] {
+  const previous = prior.at(-1);
+  const first = recognized[0];
+  const sameText = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
+  if (previous && first && previous.speaker === first.speaker && sameText(previous.text, first.text) &&
+      Math.abs(previous.end - boundary) < 0.1 && Math.abs(first.start - boundary) < 0.1) {
+    return [...prior.slice(0, -1), { ...previous, end: Math.max(previous.end, first.end) }, ...recognized.slice(1)];
+  }
+  return [...prior, ...recognized];
+}
+
 const schema = {
   type: "OBJECT",
   properties: {

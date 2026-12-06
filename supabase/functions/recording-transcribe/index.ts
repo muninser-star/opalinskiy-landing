@@ -1,7 +1,9 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
 import { maxPartBytes, maxRecordingSeconds, partCount, partWindow } from "./audio-plan.ts";
-import { GeminiError, recognizeAudioWindow } from "./gemini.ts";
+import { appendAudioWindow, GeminiError, recognizeAudioWindow } from "./gemini.ts";
 import { resumableRawSubmission, shouldReduceAudioWindow } from "./provider-model.ts";
+import { isWholeCandidate, recognizeWholeRecording, WholeAsrError, wholeAttemptExpired } from "./whole-asr.ts";
+import { dispatchWholeWorker, handleWorkerAction, isWorkerPending } from "./worker-jobs.ts";
 import { extractMp3Window } from "./mp3-parts.ts";
 import { nextPiece, pieceWindow } from "./piece-plan.ts";
 import { AudioSourceError, openRawAudio } from "./raw-media.ts";
@@ -72,6 +74,7 @@ type Job = {
   source_kind: "legacy" | "raw";
   piece_offset_seconds: number;
   piece_seconds: number;
+  asr_attempt: string | null;
 };
 type ProviderResult = {
   id?: string;
@@ -253,6 +256,8 @@ async function snapshot(job: Job) {
     accepted: job.source_kind === "raw" && job.submitted_at !== null ||
       job.state === "processing" || job.state === "completed",
     sourceKind: job.source_kind,
+    processingMode: isWorkerPending(job.error_code) ? "whole_worker" : job.error_code === "whole_asr_started" ? "whole_edge" : "legacy_chunks",
+    ...(isWorkerPending(job.error_code) ? {processingDeadline:job.retry_at} : {}),
   });
 }
 
@@ -493,6 +498,9 @@ async function processPart(job: Job, key: string, timeout: number): Promise<Job 
     if (job.source_kind === "raw") {
       const { data, error } = await objects.createSignedUrl(job.audio_path, 300);
       if (error || !data?.signedUrl) throw new GeminiError("storage_signing", 502);
+      if (job.duration_seconds !== null && isWholeCandidate(job)) {
+        return await processWholeRecording(job,key);
+      }
       const audio = await openRawAudio(data.signedUrl);
       try {
         if (job.duration_seconds === null) {
@@ -526,7 +534,7 @@ async function processPart(job: Job, key: string, timeout: number): Promise<Job 
     const saved = await savePart(job, {
       state: finished ? "completed" : "processing",
       ...next,
-      segments: [...job.segments, ...segments],
+      segments: appendAudioWindow(job.segments, segments, piece.window.boundary),
       error_code: null, retry_at: null, retry_count: 0,
     });
     if (finished && saved) await removeAudio(saved);
@@ -547,6 +555,35 @@ async function processPart(job: Job, key: string, timeout: number): Promise<Job 
   }
 }
 
+async function processWholeRecording(job: Job, key: string): Promise<Job|null> {
+  const workerUrl=Deno.env.get('ASR_WORKER_URL');
+  if(workerUrl){
+    const secret=Deno.env.get('ASR_WORKER_SECRET')??'';
+    if(secret.length<32)return await savePart(job,{state:'failed',error_code:'whole_asr_rejected'});
+    await dispatchWholeWorker(db,job,workerUrl,secret);
+    return null;
+  }
+  const {data:source,error:signingError}=await objects.createSignedUrl(job.audio_path,900);
+  if(signingError||!source?.signedUrl) return await savePart(job,{state:'failed',error_code:'storage_signing'});
+  // Persist the attempt before the potentially paid POST. A lost worker must never repost it.
+  const {data:marked,error}=await db.from('transcription_jobs')
+    .update({error_code:'whole_asr_started',updated_at:new Date().toISOString()})
+    .eq('id',job.id).eq('state',job.state).eq('part_lease',job.part_lease!).select('id').maybeSingle();
+  if(error)throw error;
+  if(!marked)return null;
+  try{
+    const result=await recognizeWholeRecording(key,source.signedUrl,job.duration_seconds!);
+    const saved=await savePart(job,{state:'completed',segments:result.segments,parts_done:job.part_count!,
+      provider_result_duration:result.duration,provider_result_saved:true,error_code:null,retry_count:0,retry_at:null});
+    if(saved)await removeAudio(saved);
+    return saved;
+  }catch(error){
+    const code=error instanceof WholeAsrError?error.code:'whole_asr_unknown';
+    console.warn('transcription_whole_failed',code,error instanceof WholeAsrError?error.status:502);
+    return await savePart(job,{state:'failed',error_code:code,retry_at:null,retry_count:0});
+  }
+}
+
 async function processBurst(job: Job, key: string) {
   await runBurst(job, {
     process: (current, timeout) => processPart(current, key, timeout),
@@ -564,6 +601,24 @@ async function advancePart(job: Job, schedule: (task: Promise<unknown>) => void)
     job = started;
   }
   if (job.state !== "processing" && !(job.source_kind === "raw" && job.state === "submitting")) return snapshot(job);
+  if(isWorkerPending(job.error_code)){
+    // Future worker deadlines were handled by the retry_at guard above; expiry is terminal.
+    let saved:Job|null;
+    if(job.part_lease)saved=await savePart(job,{state:'failed',error_code:'whole_asr_unknown',retry_at:null});
+    else{
+      const {data,error}=await db.from('transcription_jobs').update({state:'failed',error_code:'whole_asr_unknown',
+        retry_at:null,updated_at:new Date().toISOString()}).eq('id',job.id).eq('state',job.state)
+        .eq('asr_attempt',job.asr_attempt!).eq('error_code',job.error_code!).select('*').maybeSingle();
+      if(error)throw error;
+      saved=data as Job|null;
+    }
+    return snapshot(saved??await readJob(job.id)??job);
+  }
+  if(wholeAttemptExpired(job)){
+    const saved=job.part_lease?await savePart(job,{state:'failed',error_code:'whole_asr_unknown'}):
+      await updateJob(job.id,{state:'failed',error_code:'whole_asr_unknown'},job.state);
+    return snapshot(saved??await readJob(job.id)??job);
+  }
   if (job.part_lease) {
     if (Date.now() - Date.parse(job.updated_at) < 155_000) return snapshot(job);
     const retry = backgroundRetry(job.retry_count, true);
@@ -748,6 +803,16 @@ async function handle(request: Request) {
       return reply({ status: "accepted" }, 202);
     }
     const feature = new URL(request.url).searchParams.get("feature");
+    if(feature==='asr-worker'){
+      if(request.headers.has('origin'))return problem('forbidden',403);
+      if(!request.headers.get('content-type')?.includes('application/json'))return problem('invalid_request',400);
+      const body=await readAction<Record<string,unknown>>(request,2*1024*1024+4096);
+      if(!body||typeof body!=='object'||Array.isArray(body))return problem('invalid_request',400);
+      return await handleWorkerAction(db,body,Deno.env.get('ASR_WORKER_SECRET')??'',async path=>{
+        const {data,error}=await objects.createSignedUrl(path,25*60);
+        return error?null:data?.signedUrl??null;
+      },removeAudio);
+    }
     if (feature === "telegram") {
       if (!guestOrigins.has(request.headers.get("origin") ?? "")) return problem("forbidden", 403);
       const hash = await browserHash(request);
