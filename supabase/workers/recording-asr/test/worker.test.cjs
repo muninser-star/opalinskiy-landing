@@ -17,7 +17,9 @@ test('idle poll has domain separated run proof, one five second request and no s
   const calls=[];const handler=createWorker({env,log:()=>{},request:async(u,b,o)=>{calls.push({u,b,o});return {status:200,body:{job:null}};}});
   assert.equal((await handler(tick())).code,'idle');assert.equal(calls.length,1);
   const {b,o}=calls[0];assert.equal(b.action,'claim_next');assert.equal(o.timeoutMs,5000);
-  assert.equal(b.token,createHmac('sha256',secret).update('asr-worker:claim-next:v1:'+b.run).digest('base64url'));
+  assert.ok(Number.isInteger(b.issuedAt)&&Math.abs(b.issuedAt-Math.floor(Date.now()/1000))<2);
+  assert.equal(b.token,createHmac('sha256',secret).update('asr-worker:claim-next:v1:'+b.run+':'+b.issuedAt).digest('base64url'));
+  assert.notEqual(b.token,createHmac('sha256',secret).update('asr-worker:claim-next:v1:'+b.run+':'+(b.issuedAt-301)).digest('base64url'));
 });
 test('uncertain poll never retries or invokes paid ASR; invalid returned job proof cannot invoke ASR',async()=>{
   for(const reply of [null,{status:503},{status:200,body:{}},{status:200,body:{job:{...claim(),...payload(),token:'x'.repeat(43)}}}]){

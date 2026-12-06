@@ -82,10 +82,10 @@ function createWorker({env=process.env,request=requestJson,sleep=ms=>new Promise
     if(env.CALLBACK_URL!==CALLBACK || typeof env.POLZA_API_KEY!=='string'||!env.POLZA_API_KEY)return response(503,'worker_config');
     let queuedClaim=null;
     if(payload.kind==='recording-asr-tick-v1'){
-      const run=randomUUID(),token=createHmac('sha256',env.ASR_WORKER_SECRET).update('asr-worker:claim-next:v1:'+run).digest('base64url');
+      const run=randomUUID(),issuedAt=Math.floor(Date.now()/1000),token=createHmac('sha256',env.ASR_WORKER_SECRET).update('asr-worker:claim-next:v1:'+run+':'+issuedAt).digest('base64url');
       // Exactly one bounded poll: an uncertain response may already have claimed a job.
       try{
-        const next=await request(CALLBACK,{action:'claim_next',run,token},{timeoutMs:5000,maxBytes:65536});
+        const next=await request(CALLBACK,{action:'claim_next',run,issuedAt,token},{timeoutMs:5000,maxBytes:65536});
         if(next.status!==200){log('worker_poll_unconfirmed');return response(200,'poll_unconfirmed');}
         if(next.body?.job===null)return response(200,'idle',{durationMs:Date.now()-started});
         const job=next.body?.job,proof=parseEvent(job&&{id:job.id,attempt:job.attempt,token:job.token});
