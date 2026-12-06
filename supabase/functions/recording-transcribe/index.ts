@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.58.0";
 import { maxPartBytes, maxRecordingSeconds, partCount, partWindow } from "./audio-plan.ts";
 import { appendAudioWindow, GeminiError, recognizeAudioWindow } from "./gemini.ts";
 import { resumableRawSubmission, shouldReduceAudioWindow } from "./provider-model.ts";
-import { isWholeCandidate, recognizeWholeRecording, WholeAsrError, wholeAttemptExpired } from "./whole-asr.ts";
+import { isWholeCandidate, recognizeWholeRecording, WholeAsrError, wholeAttemptExpired, wholeProcessingEnabled, resumableUnstartedWhole } from "./whole-asr.ts";
 import { dispatchWholeWorker, handleWorkerAction, isWorkerPending } from "./worker-jobs.ts";
 import { extractMp3Window } from "./mp3-parts.ts";
 import { nextPiece, pieceWindow } from "./piece-plan.ts";
@@ -247,7 +247,7 @@ async function snapshot(job: Job) {
     status: job.state,
     delivery: await deliveryStatus(db, "transcript", job),
     ...(job.state === "completed" ? {
-      segments: job.segments, duration: job.duration_seconds ?? job.provider_result_duration,
+      segments: job.segments, duration: job.provider_result_duration ?? job.duration_seconds,
     } : {}),
     code: job.error_code ?? undefined,
     partsDone: job.part_count === null ? undefined : job.parts_done,
@@ -475,6 +475,11 @@ async function submit(job: Job, hash: string | null) {
 }
 
 function canResume(job: Job) {
+  const mode=Deno.env.get('ASR_WORKER_MODE');
+  if(isWholeCandidate(job)&&!wholeProcessingEnabled(mode))return false;
+  if(['whole_asr_paused','whole_asr_queue_expired'].includes(job.error_code??'')){
+    return job.state==='failed'&&!job.audio_removed&&resumableUnstartedWhole(job,mode);
+  }
   return (job.part_count !== null || job.source_kind === "raw") && job.state === "failed" && !job.audio_removed &&
     ["chunk_interrupted", "chunk_incomplete", "polza_key_rejected", "polza_balance", "polza_busy",
       "source_unavailable", "storage_signing"].includes(job.error_code ?? "") ||
@@ -556,6 +561,9 @@ async function processPart(job: Job, key: string, timeout: number): Promise<Job 
 }
 
 async function processWholeRecording(job: Job, key: string): Promise<Job|null> {
+  if(!wholeProcessingEnabled(Deno.env.get('ASR_WORKER_MODE'))){
+    return await savePart(job,{state:'failed',error_code:'whole_asr_paused',retry_at:null,retry_count:0});
+  }
   const workerUrl=Deno.env.get('ASR_WORKER_URL');
   if(workerUrl){
     const secret=Deno.env.get('ASR_WORKER_SECRET')??'';

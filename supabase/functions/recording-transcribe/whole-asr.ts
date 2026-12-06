@@ -8,7 +8,8 @@ export class WholeAsrError extends Error {
 export function parseDiarizedResult(raw: unknown, expectedDuration: number) {
   const result = raw as {text?: unknown; duration?: unknown; segments?: unknown};
   if (!result || typeof result.text !== 'string' || typeof result.duration !== 'number' ||
-      !Number.isFinite(result.duration) || Math.abs(result.duration - expectedDuration) > 2 ||
+      !Number.isFinite(result.duration) || result.duration <= 0 ||
+      Math.abs(result.duration - expectedDuration) > Math.max(2,expectedDuration*0.001) ||
       !Array.isArray(result.segments)) throw new WholeAsrError('whole_asr_invalid', 502);
   const text = result.text.replace(/\s+/g, ' ');
   const labels = [...text.matchAll(/\[(S\d{1,3})\]/g)].map(match=>({offset:match.index!,speaker:match[1]}));
@@ -58,6 +59,13 @@ export async function recognizeWholeRecording(key: string, signedUrl: string, du
 
 export function isWholeCandidate(job: {source_kind:string;parts_done:number;part_piece:number;piece_offset_seconds:number;segments:unknown[]}) {
   return job.source_kind==='raw' && job.parts_done===0 && job.part_piece===0 && job.piece_offset_seconds===0 && job.segments.length===0;
+}
+
+export const wholeProcessingEnabled=(mode:string|undefined)=>mode==='timer';
+export function resumableUnstartedWhole(job:{error_code:string|null;asr_attempt:string|null;provider_id:string|null;
+  source_kind:string;parts_done:number;part_piece:number;piece_offset_seconds:number;segments:unknown[]},mode:string|undefined){
+  return wholeProcessingEnabled(mode) && isWholeCandidate(job) && job.provider_id===null &&
+    (job.error_code==='whole_asr_paused'&&job.asr_attempt===null || job.error_code==='whole_asr_queue_expired');
 }
 
 export function wholeAttemptExpired(job:{error_code:string|null;part_lease:string|null;updated_at:string},now=Date.now()){

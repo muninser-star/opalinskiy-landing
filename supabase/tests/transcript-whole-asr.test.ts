@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {isWholeCandidate,parseDiarizedResult,recognizeWholeRecording,WholeAsrError,wholeAttemptExpired} from '../functions/recording-transcribe/whole-asr.ts';
+import {isWholeCandidate,parseDiarizedResult,recognizeWholeRecording,WholeAsrError,wholeAttemptExpired,wholeProcessingEnabled,resumableUnstartedWhole} from '../functions/recording-transcribe/whole-asr.ts';
 
 Deno.test('whole ASR aligns stable labels only to exact sequential segment text',()=>{
   const raw={duration:151,text:'[S0] Привет! [S1] Привет! [S0] До встречи.',segments:[
@@ -59,4 +59,22 @@ Deno.test('known provider rejection differs from ambiguous server failure',async
         e=>e instanceof WholeAsrError&&e.code===code);
     }
   }finally{globalThis.fetch=previous;}
+});
+Deno.test('container duration tolerance keeps actual PCM timing and rejects material truncation',()=>{
+  const full={duration:10796.8145,text:'[S0] Начало. [S1] Конец.',segments:[{start:0.08,end:7.97,text:'Начало.'},{start:10791.06,end:10796.82,text:'Конец.'}]};
+  const result=parseDiarizedResult(full,10800);
+  assert.equal(result.duration,10796.8145);assert.equal(result.segments[0].start,0.08);
+  assert.equal(result.segments[1].end,10796.8145);
+  assert.throws(()=>parseDiarizedResult({...full,duration:10780},10800),/whole_asr_invalid/);
+});
+Deno.test('only timer mode enables a new whole-file attempt; paused is the default and cannot silently fall back',()=>{
+  for(const mode of [undefined,'','paused','https','active'])assert.equal(wholeProcessingEnabled(mode),false);
+  assert.equal(wholeProcessingEnabled('timer'),true);
+});
+Deno.test('paused continuation is allowed only after activation and without an earlier started attempt or progress',()=>{
+  const job={error_code:'whole_asr_paused',asr_attempt:null,provider_id:null,source_kind:'raw',parts_done:0,part_piece:0,piece_offset_seconds:0,segments:[]};
+  assert.equal(resumableUnstartedWhole(job,'paused'),false);
+  assert.equal(resumableUnstartedWhole(job,'timer'),true);
+  for(const patch of [{asr_attempt:'previous-started'},{provider_id:'previous-provider'},{parts_done:1},{segments:[{}]},{error_code:'whole_asr_unknown'}])
+    assert.equal(resumableUnstartedWhole({...job,...patch},'timer'),false);
 });
