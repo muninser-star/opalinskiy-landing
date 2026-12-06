@@ -24,7 +24,7 @@ async function main(){
  const ownTimers=(await allTimers()).filter(t=>t.labels?.component==='recording-asr'&&t.labels?.['managed-by']==='codex');
  if(action==='status'){
   const acl=(await call(FAPI+'/functions/'+FN+':listAccessBindings')).accessBindings||[];
-  console.log(JSON.stringify({function:FN,versions:versions.map(v=>({id:v.id,status:v.status,tags:v.tags,runtime:v.runtime,timeout:v.executionTimeout,memory:v.resources?.memory,async:!!v.asyncInvocationConfig})),timers:ownTimers.map(t=>({id:t.id,name:t.name,status:t.status,tag:target(t)?.functionTag,noRetry:noRetry(t)})),public:acl.some(b=>b.subject?.id==='allUsers'),scopedInvoker:acl.some(b=>b.roleId==='functions.functionInvoker'&&b.subject?.id===SA)}));return;
+  console.log(JSON.stringify({function:FN,labels:fn.labels,versions:versions.map(v=>({id:v.id,status:v.status,tags:v.tags,runtime:v.runtime,timeout:v.executionTimeout,memory:v.resources?.memory,async:!!v.asyncInvocationConfig})),timers:ownTimers.map(t=>({id:t.id,name:t.name,status:t.status,labels:t.labels,cron:t.rule?.timer?.cronExpression,tag:target(t)?.functionTag,function:target(t)?.functionId,serviceAccount:target(t)?.serviceAccountId,noRetry:noRetry(t)})),public:acl.some(b=>b.subject?.id==='allUsers'),scopedInvoker:acl.some(b=>b.roleId==='functions.functionInvoker'&&b.subject?.id===SA)}));return;
  }
  if(action.startsWith('deploy-')){
   const acceptance=action==='deploy-acceptance',tag=acceptance?ACCEPT:PROD;
@@ -62,15 +62,16 @@ async function main(){
   const metadata={id:version.id,tag,status:version.status,timeout:version.executionTimeout,memory:version.resources.memory,sourceSha:crypto.createHash('sha256').update(source).digest('hex')};
   fs.writeFileSync(path.join(LOCAL,'worker-'+(acceptance?'acceptance':'production')+'-version.json'),JSON.stringify(metadata));console.log(JSON.stringify(metadata));
  }else if(action==='idle-probe'){
-  if(!process.argv.includes('--paused-no-queued-confirmed'))throw Error('EMPTY_QUEUE_CONFIRMATION_REQUIRED');
+  if(!process.argv.includes('--empty-queue-confirmed')&&!process.argv.includes('--paused-no-queued-confirmed'))throw Error('EMPTY_QUEUE_CONFIRMATION_REQUIRED');
+  const phase=process.argv.includes('--mode=timer')?'timer_empty_rpc':'paused_auth_network_baseline';
   const cfg=JSON.parse(fs.readFileSync(path.join(LOCAL,'private-worker-config.json'),'utf8'));
   const payload={kind:'recording-asr-tick-v1',token:crypto.createHmac('sha256',cfg.ASR_WORKER_SECRET).update('asr-worker:tick:v1').digest('base64url')};
   const start=Date.now();
   const r=await fetch('https://functions.yandexcloud.net/'+FN+'?tag='+PROD,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(15000)});
   const result=await r.json().catch(()=>({}));
   if(r.status!==200||result.code!=='idle'||!Number.isFinite(result.durationMs))throw Error('IDLE_NOT_CONFIRMED');
-  const metadata={kind:'authenticated HTTPS invocation of pinned production idle code, not Timer latency',wallMs:Date.now()-start,workerMs:result.durationMs,http:r.status,code:result.code,at:new Date().toISOString()};
-  fs.writeFileSync(path.join(LOCAL,'worker-idle-probe.json'),JSON.stringify(metadata));console.log(JSON.stringify(metadata));
+  const metadata={kind:'authenticated HTTPS invocation of pinned production idle code, not Timer latency',phase,wallMs:Date.now()-start,workerMs:result.durationMs,http:r.status,code:result.code,at:new Date().toISOString()};
+  fs.writeFileSync(path.join(LOCAL,'worker-idle-probe-'+phase+'.json'),JSON.stringify(metadata));console.log(JSON.stringify(metadata));
  }else if(action==='private'){
   if(!process.argv.includes('--paused-no-active-confirmed'))throw Error('PAUSED_CONFIRMATION_REQUIRED');
   let acl=(await call(FAPI+'/functions/'+FN+':listAccessBindings')).accessBindings||[];
