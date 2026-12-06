@@ -58,3 +58,4 @@ export function groundedOwner(name: string, evidence: string, transcript: string
   if (!name || !evidence || !containsLiteral(transcript, evidence) || !containsLiteral(evidence, name)) return null;
   return name;
 }
+

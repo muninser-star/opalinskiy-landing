@@ -15,3 +15,4 @@ export function partWindow(index: number, duration: number) {
     end: Math.min(duration, boundary + partSeconds),
   };
 }
+

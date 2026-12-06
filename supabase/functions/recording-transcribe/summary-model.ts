@@ -1,4 +1,5 @@
 import { GeminiError } from "./gemini.ts";
+import { geminiEndpoint } from "./provider-model.ts";
 import type { MeetingSummary, SummaryAction, SummaryBullet, SummaryNote } from "./summary-format.ts";
 import { confirmedParticipant, groundedOwner, groundText } from "./summary-people.ts";
 
@@ -17,7 +18,6 @@ export type SummaryExtract = {
   evidence: string[];
 };
 
-const endpoint = "https://polza.ai/api/v1beta/models/google/gemini-2.5-flash:generateContent";
 const string = { type: "STRING" };
 const optionalString = { type: "STRING", nullable: true };
 const bool = { type: "BOOLEAN" };
@@ -102,7 +102,7 @@ export async function generateJson(
 ) {
   let response: Response;
   try {
-    response = await fetch(endpoint, {
+    response = await fetch(geminiEndpoint, {
       method: "POST",
       headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -245,3 +245,4 @@ export async function generateMeetingSummary(key: string, input: SummaryInput, e
     questions: bullets(raw.questions, ground), actions, notes,
   };
 }
+

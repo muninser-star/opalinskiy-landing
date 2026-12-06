@@ -29,7 +29,8 @@ export function nextPiece(job: PieceProgress, end: number) {
       piece_offset_seconds: end - coarseStart, piece_seconds: job.piece_seconds };
   }
   if (end < part.end - 0.001) {
-    return { parts_done: job.parts_done, part_piece: job.part_piece + 1, piece_offset_seconds: 0, piece_seconds: 120 };
+    return { parts_done: job.parts_done, part_piece: job.part_piece + 1, piece_offset_seconds: 0, piece_seconds: job.piece_seconds };
   }
-  return { parts_done: job.parts_done + 1, part_piece: 0, piece_offset_seconds: 0, piece_seconds: 120 };
+  return { parts_done: job.parts_done + 1, part_piece: 0, piece_offset_seconds: 0, piece_seconds: job.piece_seconds };
 }
+

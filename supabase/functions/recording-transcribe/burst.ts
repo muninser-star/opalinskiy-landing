@@ -22,3 +22,4 @@ export async function runBurst<T extends { state: string }>(
     current = await options.claim(next);
   }
 }
+

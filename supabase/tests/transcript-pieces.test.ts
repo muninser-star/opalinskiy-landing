@@ -8,16 +8,16 @@ Deno.test("smaller windows resume a legacy piece without replaying its accepted 
   const first = nextPiece(job, 1215);
   assert.deepEqual(first, { parts_done: 3, part_piece: 1, piece_offset_seconds: 15, piece_seconds: 15 });
   assert.deepEqual(pieceWindow({ ...job, ...first }), { boundary: 1215, start: 1203, end: 1230 });
-  assert.deepEqual(nextPiece(job, 1320), { parts_done: 3, part_piece: 2, piece_offset_seconds: 0, piece_seconds: 120 });
+  assert.deepEqual(nextPiece(job, 1320), { parts_done: 3, part_piece: 2, piece_offset_seconds: 0, piece_seconds: 15 });
   assert.deepEqual(nextPiece({ ...job, part_piece: 2 }, 1440),
-    { parts_done: 4, part_piece: 0, piece_offset_seconds: 0, piece_seconds: 120 });
+    { parts_done: 4, part_piece: 0, piece_offset_seconds: 0, piece_seconds: 15 });
 });
 
 Deno.test("MAX_TOKENS never saves partial model text and small windows retain the same model", async () => {
   const original = globalThis.fetch;
   try {
     globalThis.fetch = async (url, request) => {
-      assert.match(String(url), /gemini-2\.5-flash:generateContent$/);
+      assert.match(String(url), /gemini-2\.5-flash-lite:generateContent$/);
       const body = JSON.parse(String(request?.body));
       assert.equal(body.generationConfig.temperature, 0);
       assert.equal(body.generationConfig.maxOutputTokens, 2048);
@@ -32,3 +32,4 @@ Deno.test("MAX_TOKENS never saves partial model text and small windows retain th
     globalThis.fetch = original;
   }
 });
+

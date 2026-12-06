@@ -41,3 +41,4 @@ Deno.test("a burst releases an acquired lease when the time budget is exhausted"
   });
   assert.ok(released);
 });
+

@@ -1,9 +1,9 @@
 import { partWindow } from "./audio-plan.ts";
 import { splitMp3 } from "./mp3-parts.ts";
+import { geminiEndpoint } from "./provider-model.ts";
 
 export type Segment = { speaker: string | null; start: number; end: number; text: string };
 
-const modelBase = "https://polza.ai/api/v1beta/models/google/";
 const schema = {
   type: "OBJECT",
   properties: {
@@ -83,10 +83,9 @@ export async function recognizeAudioWindow(
   timeout = 105_000, mimeType = "audio/mpeg",
 ) {
   if (timeout <= 0) throw new GeminiError("chunk_interrupted", 502, "time_budget");
-  const model = "gemini-2.5-flash";
   let response: Response;
   try {
-    response = await fetch(modelBase + model + ":generateContent", {
+    response = await fetch(geminiEndpoint, {
       method: "POST",
       headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -105,15 +104,17 @@ export async function recognizeAudioWindow(
       signal: AbortSignal.timeout(timeout),
       redirect: "error",
     });
-  } catch {
-    throw new GeminiError("chunk_interrupted", 502);
+  } catch (error) {
+    const reason = error instanceof Error && ["TimeoutError", "AbortError", "TypeError"].includes(error.name)
+      ? error.name : "fetch_failed";
+    throw new GeminiError("chunk_interrupted", 502, reason);
   }
   if (!response.ok) {
     if (response.body) await response.body.cancel().catch(() => {});
     if (response.status === 401 || response.status === 403) throw new GeminiError("polza_key_rejected", response.status);
     if (response.status === 402) throw new GeminiError("polza_balance", response.status);
     if (response.status === 429) throw new GeminiError("polza_busy", response.status);
-    throw new GeminiError("chunk_interrupted", response.status);
+    throw new GeminiError("chunk_interrupted", response.status, "http_" + response.status);
   }
 
   const body = await response.json().catch(() => null);
@@ -159,3 +160,4 @@ export async function recognizePiece(
   }
   return { segments, last };
 }
+

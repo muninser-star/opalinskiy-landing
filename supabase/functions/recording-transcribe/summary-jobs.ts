@@ -175,3 +175,4 @@ export async function tickSummaries(db: SupabaseClient, key: string, schedule: (
   if (error) throw error;
   for (const job of data as Job[]) await advanceSummary(db, job, key, schedule);
 }
+

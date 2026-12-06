@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
 import { maxPartBytes, maxRecordingSeconds, partCount, partWindow } from "./audio-plan.ts";
 import { GeminiError, recognizeAudioWindow } from "./gemini.ts";
+import { resumableRawSubmission, shouldReduceAudioWindow } from "./provider-model.ts";
 import { extractMp3Window } from "./mp3-parts.ts";
 import { nextPiece, pieceWindow } from "./piece-plan.ts";
 import { AudioSourceError, openRawAudio } from "./raw-media.ts";
@@ -471,7 +472,8 @@ async function submit(job: Job, hash: string | null) {
 function canResume(job: Job) {
   return (job.part_count !== null || job.source_kind === "raw") && job.state === "failed" && !job.audio_removed &&
     ["chunk_interrupted", "chunk_incomplete", "polza_key_rejected", "polza_balance", "polza_busy",
-      "source_unavailable", "storage_signing"].includes(job.error_code ?? "");
+      "source_unavailable", "storage_signing"].includes(job.error_code ?? "") ||
+    job.state === "failed" && !job.audio_removed && resumableRawSubmission(job);
 }
 
 async function savePart(job: Job, patch: Partial<Job>) {
@@ -534,10 +536,10 @@ async function processPart(job: Job, key: string, timeout: number): Promise<Job 
     const status = error instanceof GeminiError || error instanceof AudioSourceError ? error.status : 502;
     const reason = error instanceof GeminiError ? error.reason ?? "" : "";
     console.warn("transcription_part_failed", code, status, job.parts_done, job.part_piece, reason);
-    const retrySmaller = reason === "MAX_TOKENS" && seconds > 15;
+    const retrySmaller = shouldReduceAudioWindow(seconds, code, reason);
     const retry = backgroundRetry(job.retry_count, status >= 500 || status === 429);
     await savePart(job, retrySmaller
-      ? { state: "processing", piece_seconds: seconds / 2, error_code: null, retry_at: null, retry_count: 0 }
+      ? { state: "processing", piece_seconds: Math.max(15, Math.floor(seconds / 2)), error_code: null, retry_at: null, retry_count: 0 }
       : retry ?? { state: "failed", error_code: code }).catch(() => {
       console.warn("transcription_part_state_failed");
     });
@@ -565,7 +567,7 @@ async function advancePart(job: Job, schedule: (task: Promise<unknown>) => void)
   if (job.part_lease) {
     if (Date.now() - Date.parse(job.updated_at) < 155_000) return snapshot(job);
     const retry = backgroundRetry(job.retry_count, true);
-    const recovered = await savePart(job, retry ?? { state: "failed", error_code: "chunk_interrupted" });
+    const recovered = await savePart(job, job.piece_seconds > 15 ? { state: "processing", piece_seconds: Math.max(15, Math.floor(job.piece_seconds / 2)), retry_count: 0, retry_at: null, error_code: null } : retry ?? { state: "failed", error_code: "chunk_interrupted" });
     return snapshot(recovered ?? await readJob(job.id) ?? job);
   }
   const key = polzaKey();
@@ -680,7 +682,7 @@ async function advanceProvider(job: Job, key: string): Promise<Response> {
     return problem("missing_segments", 422);
   }
   const saved = await updateJob(job.id, {
-    state: "completed", segments, provider_result_saved: true,
+    state: "completed", segments, provider_result_saved: true, ...(job.part_count !== null ? {parts_done:job.part_count} : {}),
     provider_result_duration: typeof result.duration === "number" && Number.isFinite(result.duration) ? result.duration : null,
     retry_count: 0, retry_at: null, error_code: null,
   }, job.state);
@@ -697,7 +699,7 @@ async function tickTranscriptions(key: string, schedule: (task: Promise<unknown>
     .order("updated_at").limit(3);
   if (error) throw error;
   for (const job of data as Job[]) {
-    if (job.part_count !== null || job.source_kind === "raw") await advancePart(job, schedule);
+    if (!job.provider_id && (job.part_count !== null || job.source_kind === "raw")) await advancePart(job, schedule);
     else if (job.state === "submitting") {
       if (now - Date.parse(job.updated_at) >= 120_000) {
         await updateJob(job.id, { state: "failed", error_code: "submission_unknown" }, "submitting");
@@ -821,3 +823,4 @@ Deno.serve(async (request) => {
   }
   return response;
 });
+

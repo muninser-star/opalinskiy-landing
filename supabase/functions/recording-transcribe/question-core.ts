@@ -150,3 +150,4 @@ export function applyEdit(summary: MeetingSummary, edit: Edit): MeetingSummary |
   target.update(edit.after);
   return next;
 }
+

@@ -71,3 +71,4 @@ Deno.test("background retries have a limit", () => {
   assert.equal(backgroundRetry(3, true, 0), null);
   assert.equal(backgroundRetry(0, false, 0), null);
 });
+
