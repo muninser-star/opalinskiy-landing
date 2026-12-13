@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BFMigeR8PY9oSY/XIhqW8DFnV0OfSa4Y5Xi4uUuxVY4='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SXFDvVJ5DoeqoBRZcB2wBDa6B5njz6VdDUAAv5oOXWc='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
 <style>
@@ -168,14 +168,11 @@
 .shopping-actions .btn:hover{background:var(--pale)}
 .shopping-actions svg{width:16px;height:16px}
 .store-marks{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:0 0 7px 28px}
-.store-mark{position:relative;width:26px;height:26px;padding:0;display:grid;place-items:center;border:1px solid transparent;border-radius:8px;font-size:.73rem;font-weight:800;line-height:1;background:var(--accent);color:var(--deep)}
+.store-mark{position:relative;width:29px;height:29px;padding:0;display:grid;place-items:center;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--deep)}
 .store-mark:hover{outline:2px solid currentColor;outline-offset:1px}
-.store-mark[data-id="lenta"]{background:#ffdf36;color:#183679}
-.store-mark[data-id="perekrestok"]{background:#19754a;color:white}
-.store-mark[data-id="dixy"]{background:#ec6a26;color:#251507}
-.store-mark[data-id="pyaterochka"]{background:#cb2439;color:white}
-.store-mark[data-id="chizhik"]{background:#ffdc2f;color:#392d18}
-.store-mark[data-id="four-paws"]{background:#cf4f1b;color:white}
+.store-mark>.store-logo{display:block;width:23px;height:23px;object-fit:contain;border-radius:5px}
+.store-mark>svg{width:17px;height:17px}
+.store-mark:is(.is-archive,.is-locked)>.store-logo{opacity:.68}
 .store-mark.is-archive{background:var(--paper);color:var(--muted);border:1px dashed var(--muted)}
 .store-mark.is-locked{background:#edf1f8;color:#405575;border:1px solid #adb9cc}
 .store-mark .store-lock{position:absolute;right:-4px;bottom:-4px;display:grid;place-items:center;width:13px;height:13px;border:1px solid #adb9cc;border-radius:4px;background:var(--paper)}
@@ -1277,7 +1274,7 @@ const favoriteCategoryPatterns=[
 const favoriteBroaderCategory=new Map([
  ["Курица","Птица"],["Индейка","Птица"],["Говядина","Мясо"],["Свинина","Мясо"]
 ]);
-const storeMarks=new Map([["lenta","Л"],["perekrestok","П"],["dixy","Д"],["pyaterochka","5"],["chizhik","Ч"],["four-paws","4"]]);
+const storeLogoIds=new Set(["lenta","perekrestok","dixy","pyaterochka","chizhik","four-paws"]);
 function favoriteStoresFor(name,category){
  const key=norm(name);
  const specific=favoriteCategoryPatterns.find(([,pattern])=>pattern.test(key))?.[0];
@@ -1300,9 +1297,9 @@ function favoriteStoreMarkup(stores){
  if(!stores?.length)return "";
  return '<div class="store-marks" aria-label="Любимые категории магазинов">'+stores.map(({store,category,month,archived,pct,locked})=>{
   const label=store.name+" · "+category+(pct?" · "+priceText(pct)+"%":"")+(archived?" · архив":"")+(locked?" · категория закрыта":"");
-  const mark=storeMarks.get(store.id)||store.name.trim().slice(0,2);
+  const mark=storeLogoIds.has(store.id)?'<img class="store-logo" src="./store-'+e(store.id)+'.png" width="23" height="23" alt="">':icon("bag");
   return '<button type="button" class="store-mark'+(archived?" is-archive":"")+(locked?" is-locked":"")+'" data-act="shop-favorite-info" '+
-   attr("id",store.id)+' '+attr("value",category)+' '+attr("month",month)+' aria-label="'+e(label)+'" title="'+e(label)+'">'+e(mark)+
+   attr("id",store.id)+' '+attr("value",category)+' '+attr("month",month)+' aria-label="'+e(label)+'" title="'+e(label)+'">'+mark+
    (locked?'<span class="store-lock" aria-hidden="true">'+icon("lock")+'</span>':"")+'</button>';
  }).join("")+'</div>';
 }
