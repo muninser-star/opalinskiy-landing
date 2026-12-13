@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FFezCOXC8eq/lA+ZIq9Ii+vYl7hUK89CSBBFL8+Ho30='; style-src 'unsafe-inline'; img-src https: data:; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-5KmieJqH1flVk1KU2O4BE2BpWO68cZOniuG4NchOq60='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
 <style>
 :root{color-scheme:light;--bg:#f6f7f0;--paper:#fffefa;--ink:#243426;--muted:#5e6c5e;--green:#305943;--deep:#20432f;--line:#e0e6d9;--pale:#edf3e8;--accent:#e1ebd9;--shadow:0 5px 19px #24342609;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
 *{box-sizing:border-box}body{margin:0}button,input,select,textarea{font:inherit}button,select{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #729d72;outline-offset:2px}a{color:var(--deep)}h1,h2,h3,p{margin:0}h1,h2,h3{letter-spacing:-.025em}h1{font-weight:800;font-size:clamp(2.3rem,5vw,4.25rem);line-height:1.01}h2{font-size:1.42rem}h3{font-size:1.08rem}svg{flex:none;vertical-align:middle}
@@ -175,6 +177,13 @@
  .portion-cards dt{color:var(--muted);font-size:.72rem}
  .portion-cards dd{margin:2px 0 0;font-size:.88rem;font-weight:650}
 }
+.pwa-install:empty{display:none}
+.access-screen .pwa-install{margin-top:14px}
+.pwa-help{color:var(--deep)}
+.pwa-help summary{cursor:pointer;width:fit-content;font-weight:650;text-decoration:underline;text-underline-offset:3px}
+.pwa-help p{margin:6px 0 0;max-width:31rem}
+.footer{flex-wrap:wrap}
+.footer .pwa-install .btn{min-height:35px}
 </style></head>
 <body><div id="app"></div><dialog id="dialog" aria-label="Настройки и рецепты"></dialog><noscript>Включите JavaScript, чтобы пользоваться семейным меню.</noscript>
 <script>
@@ -1174,6 +1183,34 @@ function copyShopping(){
  return mainLines.join('\n');
 }
 
+const standaloneDisplay=window.matchMedia("(display-mode: standalone)");
+const appleMobile=/iPhone|iPad|iPod/.test(navigator.userAgent)||
+ (navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+let installPrompt=null;
+function updateInstallControl(){
+ const target=document.querySelector("#pwa-install");
+ if(!target)return;
+ if(standaloneDisplay.matches||navigator.standalone){
+  target.replaceChildren();
+ }else if(installPrompt){
+  target.innerHTML=btn("install-menu","Установить приложение");
+ }else if(appleMobile){
+  target.innerHTML='<details class="pwa-help"><summary>Установить на домашний экран</summary><p>В Safari нажмите «Поделиться», затем «На экран Домой» и «Добавить». Если появится переключатель «Открыть как веб-приложение», оставьте его включённым.</p></details>';
+ }else{
+  target.replaceChildren();
+ }
+}
+window.addEventListener("beforeinstallprompt",event=>{
+ event.preventDefault();
+ installPrompt=event;
+ updateInstallControl();
+});
+window.addEventListener("appinstalled",()=>{
+ installPrompt=null;
+ updateInstallControl();
+});
+standaloneDisplay.addEventListener("change",updateInstallControl);
+
 function render(){
  if(!cloud.initialized){
   const loading=cloud.status==="connecting";
@@ -1181,12 +1218,15 @@ function render(){
   const form='<form id="access-form" autocomplete="off"><label>Семейная ссылка или ключ<input type="password" name="access" required maxlength="300" autocapitalize="off" spellcheck="false"></label><div class="formend"><button class="btn primary">Открыть меню</button></div></form>';
   app.innerHTML='<main class="wrap"><section class="panel sidebox access-screen"><h1>Семейное меню</h1><p role="status">'+e(message)+'</p>'+
    (accessKey&&!loading?btn("cloud-retry","Попробовать ещё раз","secondary"):"")+
-   (location.origin===menuOrigin&&!loading?form:"")+'</section></main>';
+   (location.origin===menuOrigin&&!loading?form:"")+
+   (loading?"":'<div id="pwa-install" class="pwa-install"></div>')+'</section></main>';
+  updateInstallControl();
   return;
  }
  if(!active().prefs.people.includes(person))person=active().prefs.people[0];
- app.innerHTML=mast()+'<main class="wrap">'+(notice?'<p role="status" class="banner">'+e(notice)+'</p>':'')+({plan:planPage,recipes:recipePage,pantry:pantryPage,shop:shopPage,kids:kidsPage,tips:tipsPage}[screen]())+'</main><footer class="wrap footer"><span><button class="btn quiet" data-act="cloud">Уведомления</button><span id="cloud-status"></span> · <a href="https://fdc.nal.usda.gov/" rel="noreferrer">Справочник БЖУ</a>.</span></footer>';
+ app.innerHTML=mast()+'<main class="wrap">'+(notice?'<p role="status" class="banner">'+e(notice)+'</p>':'')+({plan:planPage,recipes:recipePage,pantry:pantryPage,shop:shopPage,kids:kidsPage,tips:tipsPage}[screen]())+'</main><footer class="wrap footer"><span><button class="btn quiet" data-act="cloud">Уведомления</button><span id="cloud-status"></span> · <a href="https://fdc.nal.usda.gov/" rel="noreferrer">Справочник БЖУ</a>.</span><div id="pwa-install" class="pwa-install"></div></footer>';
  updateCloudBadge();
+ updateInstallControl();
 }
 function show(content,wide=false){
  dialog.classList.toggle("recipe-dialog",modal?.kind==="detail");
@@ -1567,6 +1607,14 @@ document.addEventListener("click",async event=>{
   case "survey": surveyModal();break;
   case "profile": profileModal();break;
   case "cloud": cloudModal();break;
+  case "install-menu": {
+   const prompt=installPrompt;
+   if(!prompt)break;
+   installPrompt=null;
+   try{await prompt.prompt();}catch{}
+   updateInstallControl();
+   break;
+  }
   case "cloud-retry":
    try{await connectCloud();}catch{}
    if(cloud.initialized&&modal?.kind==="cloud")cloudModal();
@@ -1790,6 +1838,9 @@ app.addEventListener("drop",event=>{
 app.addEventListener("dragend",()=>{dragged=null;});
 prepareAccess();
 route();
+if("serviceWorker" in navigator){
+ void navigator.serviceWorker.register("./sw.js").catch(()=>{});
+}
 void connectCloud().catch(()=>{});
 window.addEventListener("online",()=>void connectCloud().catch(()=>{}));
 
