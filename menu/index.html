@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zIrYbB69kIWiu6nffGuaXxWibOtdx/OXnhEaXPf16yI='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BFMigeR8PY9oSY/XIhqW8DFnV0OfSa4Y5Xi4uUuxVY4='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
 <style>
@@ -1098,7 +1098,7 @@ async function loadShoppingContext(reload=false){
  shoppingContext.status='loading';
  if(screen==='shop')render();
  try{
-  const data=await cloudCall('shopping_context');
+  const data=await cloudCall('shopping_context',{include_locked:true});
   if(accessKey!==key)return;
   shoppingContext={
    status:'ready',stores:(data.stores||[]).filter(s=>storeIdPattern.test(s?.id)&&typeof s.name==='string'),
