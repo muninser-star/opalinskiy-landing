@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-H63a0+IkZBbEUY6iHCe3n9i8wNNIgeHSBrWhd+XXZ1o='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-L98xpMM0tR/NDSk40qVh1THUw+3VL46+0j4bf1zTJPc='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
 <style>
@@ -161,7 +161,32 @@
 .price-references small{display:block;color:var(--muted);font-size:.91em}
 .extra-item+.extra-item{border-top:1px solid var(--line)}
 .extra-purchase .shoprow{min-width:0;border:0}
-.extra-purchase .btn{width:44px;min-height:44px}
+.shopping-line,.extra-purchase{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:5px}
+.shopping-line .shoprow,.extra-purchase .shoprow{min-width:0}
+.shopping-actions{display:flex;align-items:center;gap:2px}
+.shopping-actions .btn{width:36px;min-height:44px;padding:0;border-color:transparent;background:transparent}
+.shopping-actions .btn:hover{background:var(--pale)}
+.shopping-actions svg{width:16px;height:16px}
+.store-marks{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:0 0 7px 28px}
+.store-mark{width:26px;height:26px;padding:0;display:grid;place-items:center;border:1px solid transparent;border-radius:8px;font-size:.73rem;font-weight:800;line-height:1;background:var(--accent);color:var(--deep)}
+.store-mark:hover{outline:2px solid currentColor;outline-offset:1px}
+.store-mark[data-id="lenta"]{background:#ffdf36;color:#183679}
+.store-mark[data-id="perekrestok"]{background:#19754a;color:white}
+.store-mark[data-id="dixy"]{background:#ec6a26;color:#251507}
+.store-mark[data-id="pyaterochka"]{background:#cb2439;color:white}
+.store-mark[data-id="chizhik"]{background:#ffdc2f;color:#392d18}
+.store-mark[data-id="four-paws"]{background:#cf4f1b;color:white}
+.store-mark.is-archive{background:var(--paper);color:var(--muted);border:1px dashed var(--muted)}
+.extra-purchase .store-marks{grid-column:1/-1}
+.shop-fab{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:5;min-height:50px;border-radius:999px;box-shadow:0 4px 16px #173c2b42}
+.shop-fab svg{width:23px;height:23px}
+.shop-fab.is-compact{width:50px;padding:0}
+.shop-fab.is-compact span{display:none}
+.shopping-content+.footer{padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+.shop-hidden-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0}
+.shop-hidden-row>div{min-width:0;overflow-wrap:anywhere}
+.shop-hidden-row small{display:block;color:var(--muted)}
+@media(max-width:450px){.shopping-content .shopgrid{grid-template-columns:minmax(0,1fr)}}
 #extra-purchase-form .extra-remove{color:#8d3748;margin-right:auto}
 .shop-item .shoprow{margin-bottom:0}.price-advice{display:block;margin:0 0 9px 28px;color:var(--deep);font-size:.85rem;line-height:1.45}
 .shop-section,.unassigned{margin-top:22px}.unassigned>h2{margin-bottom:12px}
@@ -412,11 +437,13 @@ function generate(week, prefs, profile, stock, favorites, variant=0) {
   }
   return rows;
 }
-function groceries(plan, profile, stock, marks={}, selectedDay=null) {
- const rows=selectedDay?[plan.rows[selectedDay]]:Object.values(plan.rows);
+function groceries(plan, profile, stock, marks={}, selectedDay=null, hidden={}) {
+ const rows=selectedDay?[[selectedDay,plan.rows[selectedDay]]]:Object.entries(plan.rows);
  const need=Object.create(null);
- for(const row of rows){
-  for(const [id,grams] of Object.entries(requirements(row,profile,plan.prefs)))need[id]=(need[id]||0)+grams;
+ for(const [when,row] of rows){
+  for(const [id,grams] of Object.entries(requirements(row,profile,plan.prefs))){
+   if(!hidden[when]?.includes(id))need[id]=(need[id]||0)+grams;
+  }
  }
  return Object.entries(need).map(([id,grams])=>{
   const amount=Math.round(grams);
@@ -468,7 +495,7 @@ function revokeAccess(){
  setAccessKey("");accessMessage="Ссылка больше не действует. Вставьте актуальную семейную ссылку или ключ.";
  cloud.initialized=false;cloud.pending=false;cloud.dirty=false;cloud.revision=0;
  cloud.status="local";cloud.vision=false;cloud.telegram=false;
- diary=null;kidsPreferences=null;kid=3;shoppingContext={stores:[],assignments:[],offers:[],status:"idle"};state=hydrate(initial());notice="";recipeQuery="";swapFrom=null;dragged=null;
+ diary=null;kidsPreferences=null;kid=3;shoppingContext=emptyShoppingContext();state=hydrate(initial());notice="";recipeQuery="";swapFrom=null;dragged=null;
  closeDialog();dialog.replaceChildren();render();
 }
 let diary=null;
@@ -488,7 +515,7 @@ function statePayload(){
  const left={...state.stock};
  for(const [id,marked] of Object.entries(state.stockMarks))if(marked===false)delete left[id];
  for(const plan of relevant.sort((a,b)=>Object.keys(a.rows).sort()[0].localeCompare(Object.keys(b.rows).sort()[0]))){
-  const weeklyPurchases=Object.fromEntries(groceries(plan,state.profile,state.stock,state.stockMarks).map(item=>[item.id,item.buy]));
+  const weeklyPurchases=Object.fromEntries(groceries(plan,state.profile,state.stock,state.stockMarks,null,state.shoppingHidden).map(item=>[item.id,item.buy]));
   for(const [dateValue,row] of Object.entries(plan.rows).sort(([a],[b])=>a.localeCompare(b))){
    if(dateValue<todayAtZone||dateValue>shift(todayAtZone,30))continue;
    const needs=requirements(row,state.profile,plan.prefs);
@@ -497,6 +524,7 @@ function statePayload(){
     return [label+" — "+r.title];
    });
    const buy=Object.entries(needs).flatMap(([id,amount])=>{
+    if(state.shoppingHidden[dateValue]?.includes(id))return [];
     const grams=Math.max(0,Math.round(amount-(left[id]||0)));
     left[id]=Math.max(0,(left[id]||0)-amount);
     if(!grams||state.stockMarks[id]===true||plan.checked[id]===weeklyPurchases[id]||(cfg.mode==="marked"&&!plan.toBuy?.[id]))return [];
@@ -650,7 +678,7 @@ function showFormError(form,message){
  else form.insertAdjacentHTML("afterbegin",'<p class="banner" role="alert">'+e(message)+'</p>');
 }
 function shoppingRows(plan, selectedDay=null){
- return groceries(plan,state.profile,state.stock,state.stockMarks,selectedDay).map(item=>{
+ return groceries(plan,state.profile,state.stock,state.stockMarks,selectedDay,state.shoppingHidden).map(item=>{
   const legacyCovered=state.stockMarks[item.id]===undefined&&item.buy>0&&plan.checked[item.id]===item.buy&&!selectedDay;
   return legacyCovered?{...item,buy:0,atHome:true}:item;
  });
@@ -730,6 +758,9 @@ function extraPurchaseFields(name,amount,when,category){
  return {name:title,amount:purchaseText(amount,48),date:when,category:shoppingCategories.includes(category)?category:""};
 }
 function hydrate(s){
+ s.shoppingHidden=Object.fromEntries(Object.entries(s.shoppingHidden||{}).flatMap(([when,ids])=>
+  /^\d{4}-\d{2}-\d{2}$/.test(when)&&shift(when,0)===when&&Array.isArray(ids)?
+   [[when,[...new Set(ids.filter(id=>typeof id==="string"&&id.length>0&&id.length<=150))]]]:[]));
  s.extraShopping=Array.isArray(s.extraShopping)?s.extraShopping.flatMap(item=>{
   if(!item||typeof item.id!=="string"||!/^[-a-f0-9]{36}$/.test(item.id))return [];
   const fields=extraPurchaseFields(item.name,item.amount,item.date,item.category);
@@ -894,6 +925,7 @@ const icon = name=>{
     arrow:'<path d="M5 12h14m-6-6 6 6-6 6"/>',
     leaf:'<path d="M5 20c5-1 10-7 13-12M4 16C2 8 10 3 21 3c0 11-5 19-13 17"/>',
     edit:'<path d="m15 5 4 4M4 20l5-1 11-11a2.8 2.8 0 0 0-4-4L5 15z"/>',
+    trash:'<path d="M3 6h18m-2 0-1 13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m4 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-5 4v7m4-7v7"/>',
     check:'<path d="m5 12 4 4L19 6"/>'
   };
   return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[name]+'</svg>';
@@ -1050,7 +1082,8 @@ function pantryPage(){
  (items.length?'<ul class="lineitems">'+items.map(([id,g])=>'<li><strong>'+e(nameOf(id))+'</strong><span>'+(g?g+' г':'Вес неизвестен')+'</span>'+btn("edit-stock","Изменить","quiet",attr("id",id))+btn("remove-stock",icon("close"),"quiet",attr("id",id)+' aria-label="Убрать '+e(nameOf(id))+'"')+'</li>').join("")+'</ul>':'<p class="muted">Добавьте первый продукт, чтобы увидеть идеи.</p>')+
  '</div><h2 class="gaphead">Что приготовить</h2>'+recipeCards(ideas);
 }
-let shoppingContext={stores:[],assignments:[],offers:[],status:'idle'};
+const emptyShoppingContext=()=>({stores:[],assignments:[],offers:[],favorites:[],status:"idle"});
+let shoppingContext=emptyShoppingContext();
 let shopStore='',shopGrouping='products';
 const storeIdPattern=/^[a-z0-9][a-z0-9-]{0,79}$/;
 const shopDay=()=>shopScope==='day'?day:null;
@@ -1065,7 +1098,8 @@ async function loadShoppingContext(reload=false){
   if(accessKey!==key)return;
   shoppingContext={
    status:'ready',stores:(data.stores||[]).filter(s=>storeIdPattern.test(s?.id)&&typeof s.name==='string'),
-   assignments:Array.isArray(data.assignments)?data.assignments:[],offers:Array.isArray(data.offers)?data.offers:[]
+   assignments:Array.isArray(data.assignments)?data.assignments:[],offers:Array.isArray(data.offers)?data.offers:[],
+   favorites:Array.isArray(data.favorites)?data.favorites:[]
   };
   if(shopStore&&!shoppingContext.stores.some(store=>store.id===shopStore))shopStore='';
  }catch{
@@ -1203,17 +1237,68 @@ function storeAssignments(){
  }
  return assignments;
 }
+const favoriteCategoryPatterns=[
+ ["Йогурты",/йогурт|actimel|актимел|панн?а[\s-]*котт?а/],
+ ["Сыр",/творожн.*сыр|сыр.*творожн/],
+ ["Творог",/творог|творож/],["Яйца",/яйц/],["Сливки",/сливки/],
+ ["Молоко",/молоко/],["Молочные продукты",/кефир|ряженк|сметан|простокваш/],
+ ["Растительное масло",/(?:растительн|оливков|подсолнеч).*масло|масло.*(?:растительн|оливков|подсолнеч)/],
+ ["Сливочное масло",/сливочн.*масло|масло.*сливочн/],["Сыр",/(?:^|\s)сыр(?:$|\s)/],
+ ["Колбасы и сосиски",/колбас|сосиск|сардельк|ветчин/],
+ ["Рыба и морепродукты",/рыб|минтай|треск|лосос|форел|кревет|морепродукт/],
+ ["Курица",/куриц|курин|цыплен/],["Говядина",/говяд|говяж/],["Индейка",/индей|индюш/],["Свинина",/свинин|свин/],
+ ["Хлеб и выпечка",/хлеб|батон|булоч|лаваш/],["Крупы и макароны",/макарон|спагет|греч|крупа|хлоп|овсян|булгур|(?:^|\s)рис(?:$|\s)/],
+ ["Фрукты",/яблок|банан|мандарин|апельсин|груш|ягод|виноград|лимон|манго|клубник|фрукт/],
+ ["Овощи",/овощ|огур|томат|помидор|картоф|морков|капуст|кабач|баклаж|лук|чеснок|перец|зелень/]
+];
+const storeMarks=new Map([["lenta","Л"],["perekrestok","П"],["dixy","Д"],["pyaterochka","5"],["chizhik","Ч"],["four-paws","4"]]);
+function favoriteStoresFor(name,category){
+ const key=norm(name);
+ const specific=favoriteCategoryPatterns.find(([,pattern])=>pattern.test(key))?.[0];
+ const categories=new Set([specific,shoppingCategoryFor(name),category].filter(Boolean).map(norm));
+ const month=isoAtZone("Europe/Moscow").slice(0,7);
+ const matching=shoppingContext.favorites.flatMap(offer=>{
+  if(!offer||typeof offer.category!=="string"||!categories.has(norm(offer.category))||
+    (offer.month!=="*"&&(!/^\d{4}-(0[1-9]|1[0-2])$/.test(offer.month)||offer.month>month)))return [];
+  const store=shoppingContext.stores.find(item=>item.id===offer.store_id);
+  return store?[{...offer,store,archived:offer.month!=="*"&&offer.month!==month}]:[];
+ });
+ const active=matching.filter(offer=>!offer.archived);
+ const latest=matching.map(offer=>offer.month).sort().at(-1);
+ const selected=active.length?active:matching.filter(offer=>offer.month===latest);
+ return selected.filter((offer,index)=>selected.findIndex(other=>other.store.id===offer.store.id)===index);
+}
+const favoriteMonth=month=>month==="*"?"Постоянная категория":dateText(month+"-01",{month:"long",year:"numeric"});
+function favoriteStoreMarkup(stores){
+ if(!stores?.length)return "";
+ return '<div class="store-marks" aria-label="Любимые категории магазинов">'+stores.map(({store,category,month,archived})=>{
+  const label=store.name+" · "+category+(archived?" · архив":"");
+  const mark=storeMarks.get(store.id)||store.name.trim().slice(0,2);
+  return '<button type="button" class="store-mark'+(archived?" is-archive":"")+'" data-act="shop-favorite-info" '+
+   attr("id",store.id)+' '+attr("value",category)+' '+attr("month",month)+' aria-label="'+e(label)+'" title="'+e(label)+'">'+e(mark)+'</button>';
+ }).join("")+'</div>';
+}
+function favoriteStoreModal(id,category,month){
+ const store=shoppingContext.stores.find(item=>item.id===id);
+ const offer=shoppingContext.favorites.find(item=>item?.store_id===id&&item.category===category&&item.month===month);
+ if(!store||!offer)return;
+ const archived=month!=="*"&&month!==isoAtZone("Europe/Moscow").slice(0,7);
+ modal={kind:"shop-favorite-info"};
+ show('<h2>'+e(store.name)+'</h2><p>Любимая категория «'+e(category)+'»</p>'+
+  '<p class="muted">'+(archived?"Архив · ":"")+e(favoriteMonth(month))+'</p>'+
+  (offer.conditions?'<p>'+e(offer.conditions)+'</p>':""));
+}
 function groceryChoices(plan,selectedDay,filter=shopStore){
  const assigned=storeAssignments();
  const prices=priceLookup(shoppingContext.offers||[],shoppingContext.stores);
  const all=shoppingRows(plan,selectedDay).map(item=>{const deal=prices.byFood.get(item.id);
-  return {...item,deal,records:deal?[]:observedPrices(nameOf(item.id),prices),
+  return {...item,deal,records:deal?[]:observedPrices(nameOf(item.id),prices),favorites:favoriteStoresFor(nameOf(item.id)),
    store:assigned.has(item.id)?assigned.get(item.id):deal&&!deal.archived?deal.store.id:""};});
  const main=filter?all.filter(item=>item.store===filter):all;
  const unassigned=filter?all.filter(item=>!item.store):[];
  const extras=extraShoppingFor(selectedDay).map(item=>{
   const deal=extraPurchaseOffer(item.name,prices);
-  return {...item,category:item.category||shoppingCategoryFor(item.name),deal,
+  return {...item,category:item.category||shoppingCategoryFor(item.name),deal,favorites:favoriteStoresFor(item.name,item.category),
    records:deal?[]:observedPrices(item.name,prices),store:deal&&!deal.archived?deal.store.id:""};
  });
  return {all,main,unassigned,extras:filter?extras.filter(item=>item.store===filter):extras,
@@ -1229,7 +1314,7 @@ function dishShopping(plan,selectedDay,totals){
   return [...recipePortions(recipe,state.profile,plan.prefs)].map(([choice,portions])=>{
    const items=Object.entries(choice.items).flatMap(([id,grams])=>{
     const total=ingredientMap.get(id);
-    if(!total)return [];
+    if(!total||state.shoppingHidden[date]?.includes(id))return [];
     const before=running.get(id)||0;
     const end=before+grams*portions;
     running.set(id,end);
@@ -1245,12 +1330,15 @@ function dishShopping(plan,selectedDay,totals){
 }
 const option=(id,label,selected)=>'<option value="'+e(id)+'" '+(id===selected?'selected':'')+'>'+e(label)+'</option>';
 const storeOptions=(selected,placeholder)=>option('',placeholder,selected)+shoppingContext.stores.map(({id,name})=>option(id,name,selected)).join('');
-function shoppingItem(item, occurrence='product'){
- const {id,buy,need,atHome,batchCovered,deal,records}=item;
+const shopRowAction=(action,glyph,id,name,label,when="")=>btn(action,icon(glyph),"icon quiet",
+ attr("id",id)+' '+attr("day",when)+' aria-label="'+e(label+' '+name)+'" title="'+e(label)+'"');
+function shoppingItem(item, occurrence='product', when=shopDay()||""){
+ const {id,buy,need,atHome,batchCovered,deal,records,favorites}=item;
  const name=nameOf(id);
  const hint=atHome?'Есть дома · нужно '+ingredientAmount(id,need):batchCovered?'Нужно '+ingredientAmount(id,need)+' · запас учтён':'Купить '+ingredientAmount(id,buy);
- return '<div class="shop-item"><label class="shoprow"><input type="checkbox" '+attr('have',id)+' '+attr('shop-anchor',occurrence+'|'+id)+(atHome?' checked':'')+' aria-label="Есть дома '+e(name)+'"><span>'+e(name)+'<small>'+e(hint)+'</small></span></label>'+
-   (buy?(priceAdvice(deal)||priceReferences(records)):'')+'</div>';
+ return '<div class="shop-item"><div class="shopping-line"><label class="shoprow"><input type="checkbox" '+attr('have',id)+' '+attr('shop-anchor',occurrence+'|'+id)+(atHome?' checked':'')+' aria-label="Есть дома '+e(name)+'"><span>'+e(name)+'<small>'+e(hint)+'</small></span></label>'+
+   '<div class="shopping-actions">'+shopRowAction("shop-remove","trash",id,name,"Убрать из покупок",when)+'</div></div>'+
+   favoriteStoreMarkup(favorites)+(buy?(priceAdvice(deal)||priceReferences(records)):'')+'</div>';
 }
 function scopedShoppingMarkup(items,dishes,extras,selectedDay){
  if(!items.length&&!extras.length)return "";
@@ -1260,7 +1348,7 @@ function scopedShoppingMarkup(items,dishes,extras,selectedDay){
    const relevant=dish.items.filter(item=>visible.has(item.id));
    if(!relevant.length)return "";
    const when=dateText(dish.date,{weekday:"short",day:"numeric",month:"short"});
-   return '<section class="panel shop dish-shopping"><p class="muted shop-meal-date">'+e(when+' · '+dish.label)+'</p><h2>'+btn("detail",e(dish.recipe.title),"table-dish",attr("id",dish.recipe.id)+' '+attr("person",dish.person))+'</h2>'+relevant.map(item=>shoppingItem(item,dish.date+"|"+dish.label+"|"+dish.recipe.id)).join("")+'</section>';
+   return '<section class="panel shop dish-shopping"><p class="muted shop-meal-date">'+e(when+' · '+dish.label)+'</p><h2>'+btn("detail",e(dish.recipe.title),"table-dish",attr("id",dish.recipe.id)+' '+attr("person",dish.person))+'</h2>'+relevant.map(item=>shoppingItem(item,dish.date+"|"+dish.label+"|"+dish.recipe.id,dish.date)).join("")+'</section>';
   }).join("");
   return (dishCards?'<div class="shopgrid">'+dishCards+'</div>':"")+
    (extras.length?'<section class="panel extra-purchases"><h2>Дополнительные покупки</h2>'+extras.map(item=>extraShoppingItem(item,selectedDay,true)).join("")+'</section>':"");
@@ -1281,7 +1369,8 @@ function extraShoppingItem(item,selectedDay,showCategory){
  const details=[showCategory?item.category:"",item.amount,selectedDay?"":extraPurchaseDate(item.date)].filter(Boolean).join(" · ");
  return '<div class="shop-item extra-item extra-purchase"><label class="shoprow"><input type="checkbox" '+attr("extra-have",item.id)+' '+attr("shop-anchor","extra|"+item.id)+(item.atHome?" checked":"")+
   ' aria-label="Есть дома '+e(item.name)+'"><span>'+e(item.name)+(details?'<small>'+e(details)+'</small>':"")+'</span></label>'+
-  btn("edit-extra-purchase",icon("edit"),"icon quiet",attr("id",item.id)+' aria-label="Изменить '+e(item.name)+'" title="Изменить"')+
+  '<div class="shopping-actions">'+shopRowAction("edit-extra-purchase","edit",item.id,item.name,"Изменить")+
+  shopRowAction("shop-remove-extra","trash",item.id,item.name,"Удалить")+'</div>'+favoriteStoreMarkup(item.favorites)+
   (item.atHome?"":priceAdvice(item.deal)||priceReferences(item.records))+'</div>';
 }
 const autoCategoryLabel=name=>name.trim()?"Автоматически · "+shoppingCategoryFor(name):"Автоматически";
@@ -1297,15 +1386,49 @@ function extraPurchaseModal(id){
   shoppingCategories.map(category=>option(category,category,item?.category)).join("")+'</select></label>'+
   '<label>Количество (по желанию)<input name="amount" maxlength="48" value="'+e(item?.amount||"")+'" placeholder="Например, 2 упаковки"></label>'+
   '<label>Дата<select name="date">'+dates.map(when=>option(when,extraPurchaseDate(when),selected)).join("")+'</select></label>'+
-  '<div class="formend">'+(item?btn("remove-extra-purchase","Удалить","quiet extra-remove"):"")+
+  '<div class="formend">'+(item?btn("shop-remove-extra","Удалить","quiet extra-remove",attr("id",item.id)):"")+
   '<button class="btn primary">'+(item?"Сохранить":"Добавить")+'</button></div></form>');
+}
+function shoppingDates(when){
+ return when?[when]:Array.from({length:7},(_,i)=>shift(week,i));
+}
+function hiddenPurchases(when){
+ const hidden=new Map();
+ for(const date of shoppingDates(when)){
+  for(const id of state.shoppingHidden[date]||[]){
+   if(!hidden.has(id))hidden.set(id,[]);
+   hidden.get(id).push(date);
+  }
+ }
+ return hidden;
+}
+function hiddenPurchasesModal(){
+ const hidden=hiddenPurchases(shopDay());
+ modal={kind:"shop-hidden"};
+ show('<h2>Убранные товары</h2>'+([...hidden].map(([id,dates])=>'<div class="shop-hidden-row"><div><strong>'+e(nameOf(id))+
+  '</strong><small>'+e(dates.map(extraPurchaseDate).join(" · "))+'</small></div>'+btn("shop-restore","Вернуть","secondary",attr("id",id))+'</div>').join("")||
+  '<p class="muted">Убранных товаров за этот период нет.</p>'));
+}
+function shoppingDeleteModal(id,when,extra=false){
+ const item=extra?extraShoppingFor(shopDay()).find(row=>row.id===id):shoppingRows(active(),when||null).find(row=>row.id===id);
+ if(!item)return;
+ modal={kind:"shop-delete",id,when,extra,scroll:window.scrollY};
+ const label=extra?"Удалить":"Убрать";
+ const period=when?extraPurchaseDate(when):titleRange();
+ show('<h2>'+label+' «'+e(extra?item.name:nameOf(id))+'»?</h2>'+
+  (extra?"":'<p class="muted">Покупки · '+e(period)+'</p>')+
+  '<div class="formend">'+btn("close","Отмена")+btn("shop-confirm-delete",label,"primary")+'</div>');
 }
 function shopPage(){
  const plan=active(), selectedDay=shopDay();
  const {all,main,unassigned,extras,unassignedExtras}=groceryChoices(plan,selectedDay);
  const dishes=shopGrouping==='dishes'?dishShopping(plan,selectedDay,all):[];
  const period=selectedDay?dateText(selectedDay,{day:'numeric',month:'long',weekday:'long'}):titleRange();
- const actions='<div class="heading-actions">'+btn('add-extra-purchase','Добавить продукт','primary')+btn('copy','Скопировать покупки')+'<a class="btn secondary" href="'+dashGroceries+'">На дашборд</a></div>';
+ const hidden=hiddenPurchases(selectedDay).size;
+ const actions='<div class="heading-actions">'+btn("copy","Скопировать покупки")+
+   (hidden?btn("shop-show-hidden","Убранные товары · "+hidden):"")+
+   '<a class="btn secondary" href="'+dashGroceries+'">На дашборд</a></div>';
+ const add=btn("add-extra-purchase",icon("plus")+'<span>Добавить</span>',"primary shop-fab",'aria-label="Добавить продукт"');
  const weeks='<div class="weeknav">'+btn('prev',icon('left'),'icon','aria-label="Предыдущая неделя"')+'<strong>'+titleRange()+'</strong>'+btn('next',icon('right'),'icon','aria-label="Следующая неделя"')+'</div>';
  const toggle=(label,action,current,options)=>'<div class="switch" aria-label="'+label+'">'+options.map(([value,name])=>btn(action,name,current===value?'active':'quiet',attr('value',value)+' aria-pressed="'+(current===value)+'"')).join('')+'</div>';
  const dayPicker=selectedDay?'<label>Дата <select id="shop-day">'+Object.keys(plan.rows).map(d=>option(d,dateText(d,{weekday:'short',day:'numeric',month:'short'}),day)).join('')+'</select></label>':'';
@@ -1318,7 +1441,7 @@ function shopPage(){
  const loose=unassigned.length||unassignedExtras.length?'<section class="unassigned"><h2>Покупки без магазина</h2>'+scopedShoppingMarkup(unassigned,dishes,unassignedExtras,selectedDay)+'</section>':'';
  return header('Список покупок',e(period),actions)+controls+(status?'<p class="shop-summary">'+status+reload+'</p>':'')+
    '<p class="shop-summary" role="status">'+summary+'</p>'+scopedShoppingMarkup(main,dishes,extras,selectedDay)+loose+
-   '<p class="muted">Галочка означает, что продукт есть дома. Точный остаток можно указать в разделе «Что дома».</p>';
+   '<p class="muted">Галочка означает, что продукт есть дома. Точный остаток можно указать в разделе «Что дома».</p>'+add;
 }
 function copyShopping(){
  const selectedDay=shopDay();
@@ -1370,6 +1493,10 @@ window.addEventListener("appinstalled",()=>{
 });
 standaloneDisplay.addEventListener("change",updateInstallControl);
 
+function syncShoppingAddButton(){
+ document.querySelector(".shop-fab")?.classList.toggle("is-compact",window.scrollY>72);
+}
+window.addEventListener("scroll",syncShoppingAddButton,{passive:true});
 function render(){
  if(!cloud.initialized){
   const loading=cloud.status==="connecting";
@@ -1383,9 +1510,10 @@ function render(){
   return;
  }
  if(!active().prefs.people.includes(person))person=active().prefs.people[0];
- app.innerHTML=mast()+'<main class="wrap">'+(notice?'<p role="status" class="banner">'+e(notice)+'</p>':'')+({plan:planPage,recipes:recipePage,pantry:pantryPage,shop:shopPage,kids:kidsPage,tips:tipsPage}[screen]())+'</main><footer class="wrap footer"><span><button class="btn quiet" data-act="cloud">Уведомления</button><span id="cloud-status"></span> · <a href="https://fdc.nal.usda.gov/" rel="noreferrer">Справочник БЖУ</a>.</span><div id="pwa-install" class="pwa-install"></div></footer>';
+ app.innerHTML=mast()+'<main class="wrap'+(screen==="shop"?" shopping-content":"")+'">'+(notice?'<p role="status" class="banner">'+e(notice)+'</p>':'')+({plan:planPage,recipes:recipePage,pantry:pantryPage,shop:shopPage,kids:kidsPage,tips:tipsPage}[screen]())+'</main><footer class="wrap footer"><span><button class="btn quiet" data-act="cloud">Уведомления</button><span id="cloud-status"></span> · <a href="https://fdc.nal.usda.gov/" rel="noreferrer">Справочник БЖУ</a>.</span><div id="pwa-install" class="pwa-install"></div></footer>';
  updateCloudBadge();
  updateInstallControl();
+ syncShoppingAddButton();
 }
 function show(content,wide=false){
  dialog.classList.toggle("recipe-dialog",modal?.kind==="detail");
@@ -1820,12 +1948,30 @@ document.addEventListener("click",async event=>{
   case "shop-retry": await loadShoppingContext(true);break;
   case "add-extra-purchase": extraPurchaseModal();break;
   case "edit-extra-purchase": extraPurchaseModal(id);break;
-  case "remove-extra-purchase":
-   if(modal?.kind==="extra-purchase"&&modal.id){
-    state.extraShopping=state.extraShopping.filter(item=>item.id!==modal.id);
-    save();closeDialog();announce("Продукт удалён из покупок.");
+  case "shop-remove": shoppingDeleteModal(id,when||null);break;
+  case "shop-remove-extra": shoppingDeleteModal(id,null,true);break;
+  case "shop-confirm-delete":
+   if(modal?.kind==="shop-delete"){
+    const {id,when,extra,scroll}=modal;
+    if(extra)state.extraShopping=state.extraShopping.filter(item=>item.id!==id);
+    else for(const date of shoppingDates(when)){
+     state.shoppingHidden[date]=[...new Set([...(state.shoppingHidden[date]||[]),id])];
+    }
+    save();closeDialog();announce(extra?"Продукт удалён из покупок.":"Продукт убран из списка покупок.");
+    window.scrollTo({top:scroll,behavior:"instant"});
    }
    break;
+  case "shop-show-hidden": hiddenPurchasesModal();break;
+  case "shop-restore":
+   if(modal?.kind==="shop-hidden"){
+    for(const date of hiddenPurchases(shopDay()).get(id)||[]){
+     state.shoppingHidden[date]=state.shoppingHidden[date].filter(item=>item!==id);
+     if(!state.shoppingHidden[date].length)delete state.shoppingHidden[date];
+    }
+    save();render();hiddenPurchasesModal();
+   }
+   break;
+  case "shop-favorite-info": favoriteStoreModal(id,value,target.dataset.month);break;
   case "kid": if(value==="2"||value==="3"){kid=Number(value);render();}break;
   case "kid-add": kidEditModal(kid);break;
   case "kid-edit": kidEditModal(kid,target.dataset.category,Number(value));break;
