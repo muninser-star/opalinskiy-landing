@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c4+sUuhwlQcWXEFYGIyBPNESTNYfVF7Q5W0LUAgCWlQ='; style-src 'unsafe-inline'; img-src https: data:; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-DWnJnR2DObovR56iTQUv9AxtPk28HUtdYpFwYRO4vgQ='; style-src 'unsafe-inline'; img-src https: data:; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
 <style>
 :root{color-scheme:light;--bg:#f6f7f0;--paper:#fffefa;--ink:#243426;--muted:#5e6c5e;--green:#305943;--deep:#20432f;--line:#e0e6d9;--pale:#edf3e8;--accent:#e1ebd9;--shadow:0 5px 19px #24342609;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
 *{box-sizing:border-box}body{margin:0}button,input,select,textarea{font:inherit}button,select{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #729d72;outline-offset:2px}a{color:var(--deep)}h1,h2,h3,p{margin:0}h1,h2,h3{letter-spacing:-.025em}h1{font-weight:800;font-size:clamp(2.3rem,5vw,4.25rem);line-height:1.01}h2{font-size:1.42rem}h3{font-size:1.08rem}svg{flex:none;vertical-align:middle}
@@ -152,6 +152,29 @@
 .shop-section,.unassigned{margin-top:22px}.unassigned>h2{margin-bottom:12px}
 .dish-shopping h2 .btn{text-align:left;white-space:normal;font:inherit;padding:0;min-height:0;color:var(--deep)}
 @media (max-width:480px){.portion-table th,.portion-table td{padding:7px 4px;font-size:.81rem}.shop-controls{align-items:start}.ingredients>li>b{line-height:1.35}}
+
+.top-inner>nav{min-width:0;overflow-x:auto}
+.portion-cards{display:none}
+@media (max-width:660px){
+ .top-inner{grid-template-columns:minmax(0,1fr) auto}
+ .top nav{min-width:0;max-width:100%}
+ .switch{min-width:0;max-width:100%;flex-wrap:wrap}
+ .switch .btn{min-width:0;max-width:100%;white-space:normal}
+ .meal .dish{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+ dialog.recipe-dialog{position:fixed;inset:0;margin:auto;width:min(540px,calc(100% - 16px));max-width:calc(100% - 16px);max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow-y:auto;overflow-x:hidden}
+ .recipe-dialog .modalbody{min-width:0}
+ .recipe-dialog .recipe-heading h2{min-width:0;overflow-wrap:anywhere}
+ .recipe-dialog .rating-grid{grid-template-columns:minmax(0,1fr)}
+ .recipe-dialog label,.recipe-dialog #portion,.recipe-dialog .ingredients li>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+ .recipe-dialog .ingredients li>b{flex:0 1 auto}
+ .recipe-dialog .steps{overflow-wrap:anywhere}
+ .recipe-dialog .portion-table{display:none}
+ .recipe-dialog .portion-cards{display:grid;gap:0;list-style:none;padding:0;margin:6px 0 0;font-variant-numeric:tabular-nums}
+ .portion-cards>li{min-width:0;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+ .portion-cards dl{display:grid;grid-template-columns:minmax(0,1.15fr) repeat(4,minmax(0,1fr));gap:4px;margin:6px 0 0}
+ .portion-cards dt{color:var(--muted);font-size:.72rem}
+ .portion-cards dd{margin:2px 0 0;font-size:.88rem;font-weight:650}
+}
 </style></head>
 <body><div id="app"></div><dialog id="dialog" aria-label="Настройки и рецепты"></dialog><noscript>Включите JavaScript, чтобы пользоваться семейным меню.</noscript>
 <script>
@@ -1114,6 +1137,7 @@ function render(){
  updateCloudBadge();
 }
 function show(content,wide=false){
+ dialog.classList.toggle("recipe-dialog",modal?.kind==="detail");
  dialog.innerHTML='<div class="modalbody '+(wide?"wide":"")+'">'+btn("close",icon("close"),"icon x",'aria-label="Закрыть"')+content+'</div>';
  if(!dialog.open)dialog.showModal();
 }
@@ -1193,14 +1217,21 @@ function servingFor(mode,recipe){
 }
 function recipeNutrition(recipe,mode){
  const people=servingPeople(mode,recipe);
- const rows=(people.length?people.map(person=>[state.profile.names[person],state.profile.factors[person]]):[['Одна порция',1]]).map(([name,factor])=>{
-  const weight=dishPortion(recipe,factor).replace(' на порцию','');
-  const [energy,...macros]=recipe.macros.map(value=>Math.round(value*factor));
-  return `<tr><th scope="row">${e(name)}</th><td>${e(weight)}</td><td>${energy}</td>${macros.map(value=>`<td>${value}</td>`).join('')}</tr>`;
- }).join('');
+ const portions=people.length?people.map(person=>[state.profile.names[person],state.profile.factors[person]]):[['Одна порция',1]];
+ const rows=portions.map(([name,factor])=>{
+  const {grams,source}=portionWeight(recipe,factor);
+  return {name,weight:(source==='measured'?'':'≈ ')+grams+' г',values:recipe.macros.map(value=>Math.round(value*factor))};
+ });
+ const tableRows=rows.map(({name,weight,values})=>
+  `<tr><th scope="row">${e(name)}</th><td>${e(weight)}</td>${values.map(value=>`<td>${value}</td>`).join('')}</tr>`).join('');
+ const cards='<ul class="portion-cards" role="list">'+rows.map(({name,weight,values})=>{
+  const labels=['Вес','ккал','Белки','Жиры','Углеводы'];
+  const amounts=[weight,...values.map((value,index)=>index?value+' г':String(value))];
+  return `<li><strong>${e(name)}</strong><dl>${labels.map((label,index)=>`<div><dt>${label}</dt><dd>${e(amounts[index])}</dd></div>`).join('')}</dl></li>`;
+ }).join('')+'</ul>';
  const source=portionWeight(recipe).source;
  const weightLabel=source==='raw'?'Вес указан по ингредиентам до готовки.':source==='estimate'?'Вес готовой порции ориентировочный.':'Вес порции рассчитан по указанному весу готового блюда.';
- return '<div class="portion-table"><table><thead><tr><th scope="col">Кому</th><th scope="col">Вес</th><th scope="col">ккал</th><th scope="col" title="Белки, граммы">Б, г</th><th scope="col" title="Жиры, граммы">Ж, г</th><th scope="col" title="Углеводы, граммы">У, г</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+ return '<div class="portion-table"><table><thead><tr><th scope="col">Кому</th><th scope="col">Вес</th><th scope="col">ккал</th><th scope="col" title="Белки, граммы">Б, г</th><th scope="col" title="Жиры, граммы">Ж, г</th><th scope="col" title="Углеводы, граммы">У, г</th></tr></thead><tbody>'+tableRows+'</tbody></table></div>'+cards+
    '<p class="muted portion-hint">'+weightLabel+' БЖУ рассчитаны по ингредиентам.</p>';
 }
 function recipeIngredients(recipe,serving){
