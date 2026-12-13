@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-5KmieJqH1flVk1KU2O4BE2BpWO68cZOniuG4NchOq60='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-JOwFLXtJDUkBpAInSYe817ySJclV6m0/DqCBhKPBJ7g='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
 <style>
@@ -150,6 +150,13 @@
 .cooked-weight{margin:10px 0 16px}.cooked-weight summary{cursor:pointer;color:var(--green)}
 .cooked-weight form{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin-top:8px}
 .ingredients>li{align-items:baseline;gap:10px}.ingredients>li>b{text-align:right}
+.extra-purchases{padding:14px 18px;margin-bottom:15px}
+.extra-purchases h2{margin-bottom:4px}
+.extra-purchase{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+.extra-purchase+.extra-purchase{border-top:1px solid var(--line)}
+.extra-purchase .shoprow{min-width:0;border:0}
+.extra-purchase .btn{min-height:44px}
+#extra-purchase-form .extra-remove{color:#8d3748;margin-right:auto}
 .shop-item .shoprow{margin-bottom:0}.price-advice{display:block;margin:0 0 9px 28px;color:var(--deep);font-size:.85rem;line-height:1.45}
 .shop-section,.unassigned{margin-top:22px}.unassigned>h2{margin-bottom:12px}
 .dish-shopping h2 .btn{text-align:left;white-space:normal;font:inherit;padding:0;min-height:0;color:var(--deep)}
@@ -684,7 +691,18 @@ function loadCustomRecipes(stored){
   byId[entry.id]=entry;recipes.push(entry);
  }
 }
+const purchaseText=(value,limit)=>typeof value==="string"?value.replace(/\s+/g," ").trim().slice(0,limit):"";
+function extraPurchaseFields(name,amount,when){
+ const title=purchaseText(name,100);
+ if(!title||typeof when!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(when)||shift(when,0)!==when)return null;
+ return {name:title,amount:purchaseText(amount,48),date:when};
+}
 function hydrate(s){
+ s.extraShopping=Array.isArray(s.extraShopping)?s.extraShopping.flatMap(item=>{
+  if(!item||typeof item.id!=="string"||!/^[-a-f0-9]{36}$/.test(item.id))return [];
+  const fields=extraPurchaseFields(item.name,item.amount,item.date);
+  return fields?[{id:item.id,...fields,atHome:item.atHome===true}]:[];
+ }):[];
  s.customRecipes=Array.isArray(s.customRecipes)?s.customRecipes:[];
  loadCustomRecipes(s.customRecipes);
  s.queued=Array.isArray(s.queued)?s.queued.filter(id=>Object.hasOwn(byId,id)):[];
@@ -1145,12 +1163,40 @@ function scopedShoppingMarkup(items,dishes){
  },Object.create(null));
  return '<div class="shopgrid">'+Object.entries(groups).map(([group,products])=>'<section class="panel shop"><h2>'+e(group)+'</h2>'+products.map(item=>shoppingItem(item)).join('')+'</section>').join('')+'</div>';
 }
+function extraShoppingFor(selectedDay){
+ const end=shift(week,7);
+ return state.extraShopping.filter(item=>selectedDay?item.date===selectedDay:item.date>=week&&item.date<end)
+  .sort((a,b)=>a.date.localeCompare(b.date));
+}
+const extraPurchaseDate=when=>dateText(when,{weekday:"short",day:"numeric",month:"short"});
+function extraShoppingMarkup(items,selectedDay){
+ if(!items.length)return "";
+ return '<section class="panel extra-purchases" aria-labelledby="extra-purchases-heading"><h2 id="extra-purchases-heading">Дополнительные покупки</h2>'+items.map(item=>{
+  const details=[item.amount,selectedDay?"":extraPurchaseDate(item.date)].filter(Boolean).join(" · ");
+  return '<div class="extra-purchase"><label class="shoprow"><input type="checkbox" '+attr("extra-have",item.id)+' '+attr("shop-anchor","extra|"+item.id)+(item.atHome?" checked":"")+
+   ' aria-label="Есть дома '+e(item.name)+'"><span>'+e(item.name)+(details?'<small>'+e(details)+'</small>':"")+'</span></label>'+
+   btn("edit-extra-purchase","Изменить","quiet",attr("id",item.id)+' aria-label="Изменить '+e(item.name)+'"')+'</div>';
+ }).join("")+'</section>';
+}
+function extraPurchaseModal(id){
+ const item=state.extraShopping.find(row=>row.id===id);
+ if(id&&!item)return;
+ modal={kind:"extra-purchase",id:item?.id};
+ const dates=Array.from({length:7},(_,i)=>shift(week,i));
+ const selected=item?.date||day;
+ show('<h2>'+(item?"Изменить продукт":"Добавить продукт")+'</h2><form id="extra-purchase-form">'+
+  '<label>Название<input name="name" required maxlength="100" value="'+e(item?.name||"")+'" autofocus></label>'+
+  '<label>Количество (по желанию)<input name="amount" maxlength="48" value="'+e(item?.amount||"")+'" placeholder="Например, 2 упаковки"></label>'+
+  '<label>Дата<select name="date">'+dates.map(when=>option(when,extraPurchaseDate(when),selected)).join("")+'</select></label>'+
+  '<div class="formend">'+(item?btn("remove-extra-purchase","Удалить","quiet extra-remove"):"")+
+  '<button class="btn primary">'+(item?"Сохранить":"Добавить")+'</button></div></form>');
+}
 function shopPage(){
  const plan=active(), selectedDay=shopDay();
  const {all,main,unassigned}=groceryChoices(plan,selectedDay);
  const dishes=shopGrouping==='dishes'?dishShopping(plan,selectedDay,all):[];
  const period=selectedDay?dateText(selectedDay,{day:'numeric',month:'long',weekday:'long'}):titleRange();
- const actions='<div class="heading-actions"><a class="btn secondary" href="'+dashGroceries+'">На дашборд</a>'+btn('copy','Скопировать покупки','primary')+'</div>';
+ const actions='<div class="heading-actions">'+btn('add-extra-purchase','Добавить продукт','primary')+btn('copy','Скопировать покупки')+'<a class="btn secondary" href="'+dashGroceries+'">На дашборд</a></div>';
  const weeks='<div class="weeknav">'+btn('prev',icon('left'),'icon','aria-label="Предыдущая неделя"')+'<strong>'+titleRange()+'</strong>'+btn('next',icon('right'),'icon','aria-label="Следующая неделя"')+'</div>';
  const toggle=(label,action,current,options)=>'<div class="switch" aria-label="'+label+'">'+options.map(([value,name])=>btn(action,name,current===value?'active':'quiet',attr('value',value)+' aria-pressed="'+(current===value)+'"')).join('')+'</div>';
  const dayPicker=selectedDay?'<label>Дата <select id="shop-day">'+Object.keys(plan.rows).map(d=>option(d,dateText(d,{weekday:'short',day:'numeric',month:'short'}),day)).join('')+'</select></label>':'';
@@ -1158,11 +1204,13 @@ function shopPage(){
  const controls='<div class="shop-controls">'+weeks+toggle('Период','shop-scope',shopScope,[['day','День'],['week','Неделя']])+dayPicker+storePicker+toggle('Отображение покупок','shop-grouping',shopGrouping,[['products','По продуктам'],['dishes','По блюдам']])+'</div>';
  const status=({loading:'Загружаются магазины с дашборда.',error:'Магазины с дашборда временно недоступны. ',idle:'',ready:''})[shoppingContext.status];
  const reload=shoppingContext.status==='error'?btn('shop-retry','Обновить','quiet'):'';
- const missing=main.filter(item=>item.buy>0).length;
- const summary=missing?'Купить · '+missing+' поз.':main.length?'Всё есть дома':shopStore?'На этот магазин пока ничего не назначено':'На этот период блюда пока не запланированы';
- const loose=unassigned.length?'<section class="unassigned"><h2>Покупки без магазина</h2>'+scopedShoppingMarkup(unassigned,dishes)+'</section>':'';
+ const extras=extraShoppingFor(selectedDay);
+ const extraMarkup=extraShoppingMarkup(extras,selectedDay);
+ const missing=main.concat(unassigned).filter(item=>item.buy>0).length+extras.filter(item=>!item.atHome).length;
+ const summary=missing?'Купить · '+missing+' поз.':main.length||unassigned.length||extras.length?'Всё есть дома':shopStore?'На этот магазин пока ничего не назначено':'На этот период список покупок пуст';
+ const loose=shopStore&&(unassigned.length||extras.length)?'<section class="unassigned"><h2>Покупки без магазина</h2>'+extraMarkup+scopedShoppingMarkup(unassigned,dishes)+'</section>':'';
  return header('Список покупок',e(period),actions)+controls+(status?'<p class="shop-summary">'+status+reload+'</p>':'')+
-   '<p class="shop-summary" role="status">'+summary+'</p>'+scopedShoppingMarkup(main,dishes)+loose+
+   '<p class="shop-summary" role="status">'+summary+'</p>'+(shopStore?'':extraMarkup)+scopedShoppingMarkup(main,dishes)+loose+
    '<p class="muted">Галочка означает, что продукт есть дома. Точный остаток можно указать в разделе «Что дома».</p>';
 }
 function copyShopping(){
@@ -1170,17 +1218,21 @@ function copyShopping(){
  const {all,main,unassigned}=groceryChoices(active(),selectedDay);
  const visible=main.concat(unassigned);
  const itemLine=item=>nameOf(item.id)+' — '+ingredientAmount(item.id,item.buy);
+ const manual=extraShoppingFor(selectedDay).filter(item=>!item.atHome).map(item=>
+  item.name+(item.amount?' — '+item.amount:'')+(selectedDay?'':' · '+extraPurchaseDate(item.date)));
+ const manualList=manual.length?['Дополнительные покупки',...manual].join('\n'):'';
  if(shopGrouping==='dishes'){
   const selected=new Set(visible.map(item=>item.id));
-  return dishShopping(active(),selectedDay,all).flatMap(dish=>{
+  const sections=dishShopping(active(),selectedDay,all).flatMap(dish=>{
    const products=dish.items.filter(item=>item.buy&&selected.has(item.id));
    return products.length?[dateText(dish.date,{weekday:'short',day:'numeric',month:'short'})+' · '+dish.recipe.title+'\n'+products.map(itemLine).join('\n')]:[];
-  }).join('\n\n');
+  });
+  return sections.concat(manualList).filter(Boolean).join('\n\n');
  }
  const mainLines=main.filter(item=>item.buy).map(itemLine);
  const unassignedLines=unassigned.filter(item=>item.buy).map(itemLine);
  if(unassignedLines.length)mainLines.push('Без магазина',...unassignedLines);
- return mainLines.join('\n');
+ return [mainLines.join('\n'),manualList].filter(Boolean).join('\n\n');
 }
 
 const standaloneDisplay=window.matchMedia("(display-mode: standalone)");
@@ -1659,6 +1711,14 @@ document.addEventListener("click",async event=>{
   case "shop-scope": shopScope=value;render();break;
   case "shop-grouping": shopGrouping=value;render();break;
   case "shop-retry": await loadShoppingContext(true);break;
+  case "add-extra-purchase": extraPurchaseModal();break;
+  case "edit-extra-purchase": extraPurchaseModal(id);break;
+  case "remove-extra-purchase":
+   if(modal?.kind==="extra-purchase"&&modal.id){
+    state.extraShopping=state.extraShopping.filter(item=>item.id!==modal.id);
+    save();closeDialog();announce("Продукт удалён из покупок.");
+   }
+   break;
   case "kid": if(value==="2"||value==="3"){kid=Number(value);render();}break;
   case "kid-add": kidEditModal(kid);break;
   case "kid-edit": kidEditModal(kid,target.dataset.category,Number(value));break;
@@ -1727,6 +1787,12 @@ document.addEventListener("change",async event=>{
   modal.mode=input.value;
   syncRecipePortions();
  }
+ if(input.hasAttribute("data-extra-have")){
+  const item=extraShoppingFor(shopDay()).find(row=>row.id===input.dataset.extraHave);
+  if(!item)return;
+  item.atHome=input.checked;
+  save();refreshShoppingAt(input);
+ }
  if(input.hasAttribute("data-have")){
   const id=input.dataset.have;
   if(!shoppingRows(active(),shopScope==="day"?day:null).some(item=>item.id===id))return;
@@ -1744,6 +1810,21 @@ document.addEventListener("change",async event=>{
 document.addEventListener("submit",async event=>{
  event.preventDefault();
  const form=event.target,data=new FormData(form);
+ if(form.id==="extra-purchase-form"&&modal?.kind==="extra-purchase"){
+  const fields=extraPurchaseFields(data.get("name"),data.get("amount"),data.get("date"));
+  if(!fields||fields.date<week||fields.date>=shift(week,7)){
+   showFormError(form,"Укажите название и дату в пределах выбранной недели.");
+   return;
+  }
+  const editing=modal.id;
+  const item=state.extraShopping.find(row=>row.id===editing);
+  if(editing&&!item)return;
+  if(item)Object.assign(item,fields);
+  else state.extraShopping.push({id:crypto.randomUUID(),...fields,atHome:false});
+  if(shopScope==="day")day=fields.date;
+  save();closeDialog();announce(editing?"Покупка обновлена.":"Продукт добавлен в покупки.");
+  return;
+ }
  if(form.id==='recipe-yield'&&modal?.kind==='detail'){
   const recipe=byId[modal.id], input=form.elements.namedItem('grams');
   const grams=Number(data.get('grams')), perPortion=grams/servingFor(modal.mode,recipe);
