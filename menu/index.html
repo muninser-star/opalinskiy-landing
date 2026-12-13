@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-DWnJnR2DObovR56iTQUv9AxtPk28HUtdYpFwYRO4vgQ='; style-src 'unsafe-inline'; img-src https: data:; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FFezCOXC8eq/lA+ZIq9Ii+vYl7hUK89CSBBFL8+Ho30='; style-src 'unsafe-inline'; img-src https: data:; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
 <style>
 :root{color-scheme:light;--bg:#f6f7f0;--paper:#fffefa;--ink:#243426;--muted:#5e6c5e;--green:#305943;--deep:#20432f;--line:#e0e6d9;--pale:#edf3e8;--accent:#e1ebd9;--shadow:0 5px 19px #24342609;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
 *{box-sizing:border-box}body{margin:0}button,input,select,textarea{font:inherit}button,select{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #729d72;outline-offset:2px}a{color:var(--deep)}h1,h2,h3,p{margin:0}h1,h2,h3{letter-spacing:-.025em}h1{font-weight:800;font-size:clamp(2.3rem,5vw,4.25rem);line-height:1.01}h2{font-size:1.42rem}h3{font-size:1.08rem}svg{flex:none;vertical-align:middle}
@@ -148,7 +148,7 @@
 .cooked-weight{margin:10px 0 16px}.cooked-weight summary{cursor:pointer;color:var(--green)}
 .cooked-weight form{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin-top:8px}
 .ingredients>li{align-items:baseline;gap:10px}.ingredients>li>b{text-align:right}
-.shop-item .shoprow{margin-bottom:0}.assign-store{margin:0 0 9px 28px;width:calc(100% - 28px);font-size:.85rem}
+.shop-item .shoprow{margin-bottom:0}.price-advice{display:block;margin:0 0 9px 28px;color:var(--deep);font-size:.85rem;line-height:1.45}
 .shop-section,.unassigned{margin-top:22px}.unassigned>h2{margin-bottom:12px}
 .dish-shopping h2 .btn{text-align:left;white-space:normal;font:inherit;padding:0;min-height:0;color:var(--deep)}
 @media (max-width:480px){.portion-table th,.portion-table td{padding:7px 4px;font-size:.81rem}.shop-controls{align-items:start}.ingredients>li>b{line-height:1.35}}
@@ -446,16 +446,16 @@ function revokeAccess(){
  setAccessKey("");accessMessage="Ссылка больше не действует. Вставьте актуальную семейную ссылку или ключ.";
  cloud.initialized=false;cloud.pending=false;cloud.dirty=false;cloud.revision=0;
  cloud.status="local";cloud.vision=false;cloud.telegram=false;
- diary=null;kidsPreferences=null;kid=3;shoppingContext={stores:[],assignments:[],status:"idle"};state=hydrate(initial());notice="";recipeQuery="";swapFrom=null;dragged=null;
+ diary=null;kidsPreferences=null;kid=3;shoppingContext={stores:[],assignments:[],offers:[],status:"idle"};state=hydrate(initial());notice="";recipeQuery="";swapFrom=null;dragged=null;
  closeDialog();dialog.replaceChildren();render();
 }
 let diary=null;
 let kidsPreferences=null,kid=3;
-const notificationDefaults=()=>({enabled:true,time:"08:00",zone:"Europe/Moscow",mode:"marked"});
+const notificationDefaults=()=>({enabled:true,time:"21:00",zone:"Europe/Moscow",mode:"missing",timing:"tomorrow"});
 function migrateNotifications(cfg){
  if(!cfg)return notificationDefaults();
  if(!cfg.savedByUser&&cfg.enabled===true&&cfg.time==="08:00"&&cfg.zone==="Europe/Paris"&&cfg.mode==="marked"){
-  return {...cfg,zone:"Europe/Moscow"};
+  return {...cfg,zone:"Europe/Moscow",timing:"tomorrow"};
  }
  return cfg;
 }
@@ -598,9 +598,9 @@ function cloudModal(){
  show('<h2>Уведомления и синхронизация</h2>'+
  '<p class="muted">'+syncMessage+'</p>'+(!connected&&cloud.status!=="connecting"?btn("cloud-retry","Повторить подключение"):"")+
  (cloud.status==="conflict"?'<p class="banner">В другом браузере есть более свежая версия. Ваши изменения пока хранятся в открытой вкладке.</p><div class="formend">'+btn("cloud-reload","Загрузить версию с сервера")+btn("cloud-overwrite","Сохранить версию этого браузера")+'</div>':"")+
- '<form id="notify-form"><fieldset><legend>Утреннее сообщение в Telegram</legend><label class="tick"><input type="checkbox" name="enabled" '+(cfg.enabled?"checked":"")+'> Отправлять меню на сегодня и список покупок</label><div class="survey-top"><label>Время<input type="time" name="time" required value="'+e(cfg.time)+'"></label><label>Часовой пояс<select name="zone">'+zones.map(z=>'<option value="'+e(z)+'" '+(z===cfg.zone?"selected":"")+'>'+e(zoneLabels[z]||z)+'</option>').join("")+'</select></label></div>'+
- '<label>Что включать в покупки<select name="mode"><option value="missing" '+(cfg.mode==="missing"?"selected":"")+'>Всё недостающее</option><option value="marked" '+(cfg.mode==="marked"?"selected":"")+'>Только позиции «В Telegram»</option></select></label>'+
- '<p class="muted">'+(connected&&cloud.telegram?'Личный чат семейного бота подключён.':'Для отправки нужны подключённый семейный бот и сохранённое меню на сегодня.')+'</p></fieldset><div class="formend"><button class="btn primary">Сохранить настройки</button></div></form>',true);
+ '<form id="notify-form"><fieldset><legend>Вечернее меню в Telegram</legend><label class="tick"><input type="checkbox" name="enabled" '+(cfg.enabled?"checked":"")+'> Присылать меню на завтра, подготовку на вечер и покупки на утро</label><div class="survey-top"><label>Время<input type="time" name="time" required value="'+e(cfg.time)+'"></label><label>Часовой пояс<select name="zone">'+zones.map(z=>'<option value="'+e(z)+'" '+(z===cfg.zone?"selected":"")+'>'+e(zoneLabels[z]||z)+'</option>').join("")+'</select></label></div>'+
+
+ '<p class="muted">'+(connected&&cloud.telegram?'Личный чат семейного бота подключён.':'Для отправки нужны подключённый семейный бот и сохранённое меню на завтра.')+'</p></fieldset><div class="formend"><button class="btn primary">Сохранить настройки</button></div></form>',true);
 }
 async function compressPhoto(file){
  const bitmap=await createImageBitmap(file);
@@ -990,7 +990,7 @@ function pantryPage(){
  (items.length?'<ul class="lineitems">'+items.map(([id,g])=>'<li><strong>'+e(nameOf(id))+'</strong><span>'+(g?g+' г':'Вес неизвестен')+'</span>'+btn("edit-stock","Изменить","quiet",attr("id",id))+btn("remove-stock",icon("close"),"quiet",attr("id",id)+' aria-label="Убрать '+e(nameOf(id))+'"')+'</li>').join("")+'</ul>':'<p class="muted">Добавьте первый продукт, чтобы увидеть идеи.</p>')+
  '</div><h2 class="gaphead">Что приготовить</h2>'+recipeCards(ideas);
 }
-let shoppingContext={stores:[],assignments:[],status:'idle'};
+let shoppingContext={stores:[],assignments:[],offers:[],status:'idle'};
 let shopStore='',shopGrouping='products';
 const storeIdPattern=/^[a-z0-9][a-z0-9-]{0,79}$/;
 const shopDay=()=>shopScope==='day'?day:null;
@@ -1005,7 +1005,7 @@ async function loadShoppingContext(reload=false){
   if(accessKey!==key)return;
   shoppingContext={
    status:'ready',stores:(data.stores||[]).filter(s=>storeIdPattern.test(s?.id)&&typeof s.name==='string'),
-   assignments:Array.isArray(data.assignments)?data.assignments:[]
+   assignments:Array.isArray(data.assignments)?data.assignments:[],offers:Array.isArray(data.offers)?data.offers:[]
   };
   if(shopStore&&!shoppingContext.stores.some(store=>store.id===shopStore))shopStore='';
  }catch{
@@ -1014,6 +1014,57 @@ async function loadShoppingContext(reload=false){
  }
  if(screen==='shop')render();
 }
+function priceLookup(offers, stores){
+ const names=new Map(stores.map(store=>[norm(store.name),store]));
+ const groups=new Map();
+ const todayAtZone=isoAtZone('Europe/Moscow');
+ const cutoff=shift(todayAtZone,-14);
+ for(const row of offers){
+  const store=names.get(norm(row.store));
+  if(!store||!['кг','л','шт'].includes(row.unit)||typeof row.productKey!=='string'||row.observedOn<cutoff||row.observedOn>todayAtZone)continue;
+  const product=norm(row.productKey).replace(/\s*·\s*(кг|л|шт)$/u,'').replace(/\s+\d+(?:[.,]\d+)?\s*(?:кг|гр|г|мл|л|шт)\s*$/u,'').trim();
+  const cleaned=product.replace(/^бананы? (?:на )?вес$/u,'бананы');
+  const item=foodKey(cleaned);
+  const price=Number(row.price)/Number(row.quantity);
+  if(!Object.hasOwn(foods,item)||!Number.isFinite(price)||price<=0)continue;
+  const key=cleaned+'|'+row.unit;
+  if(!groups.has(key))groups.set(key,{item,offers:new Map()});
+  const group=groups.get(key).offers;
+  const previous=group.get(store.id);
+  if(!previous||row.observedOn>previous.day){
+   group.set(store.id,{store,price,day:row.observedOn,unit:row.unit,eligible:!row.conditionsUnclear&&(!row.validUntil||row.validUntil>=todayAtZone)&&!String(row.conditions||'').trim()});
+  }
+ }
+ const lookup=new Map();
+ for(const {item,offers} of groups.values()){
+  const [best,runnerUp]=[...offers.values()].filter(row=>row.eligible).sort((a,b)=>a.price-b.price);
+  if(!runnerUp)continue;
+  const percent=(runnerUp.price-best.price)/runnerUp.price*100;
+  if(percent<10||runnerUp.price-best.price<.5)continue;
+  const previous=lookup.get(item);
+  if(!previous||percent>previous.percent)lookup.set(item,{...best,percent,comparedStore:runnerUp.store.name,comparedPrice:runnerUp.price});
+ }
+ return lookup;
+}
+const priceText=value=>value.toLocaleString('ru-RU',{maximumFractionDigits:2});
+function priceAdvice(deal){
+ if(!deal)return '';
+ const name=deal.store.name, dayLabel=dateText(deal.day,{day:'numeric',month:'short'});
+ return '<small class="price-advice"><b>'+e(name)+'</b> · '+e(priceText(deal.price))+' ₽/'+e(deal.unit)+' · дешевле на '+Math.round(deal.percent)+'%<br><span class="muted">Ценник '+e(dayLabel)+' · '+e(deal.comparedStore)+' '+e(priceText(deal.comparedPrice))+' ₽/'+e(deal.unit)+'</span></small>';
+}
+function refreshShoppingAt(input){
+ const anchor=input.dataset.shopAnchor;
+ const before=input.getBoundingClientRect().top;
+ const scrollY=window.scrollY;
+ render();
+ const replacement=[...app.querySelectorAll('[data-shop-anchor]')].find(check=>check.dataset.shopAnchor===anchor);
+ if(replacement){
+  replacement.focus({preventScroll:true});
+  const delta=replacement.getBoundingClientRect().top-before;
+  if(Math.abs(delta)>1)window.scrollBy({top:delta,behavior:'instant'});
+ }else window.scrollTo({top:scrollY,behavior:'instant'});
+}
+
 function storeAssignments(){
  const assignments=new Map();
  const valid=new Set(shoppingContext.stores.map(store=>store.id));
@@ -1029,7 +1080,8 @@ function storeAssignments(){
 }
 function groceryChoices(plan,selectedDay,filter=shopStore){
  const assigned=storeAssignments();
- const all=shoppingRows(plan,selectedDay).map(item=>({...item,store:assigned.get(item.id)||''}));
+ const prices=priceLookup(shoppingContext.offers||[],shoppingContext.stores);
+ const all=shoppingRows(plan,selectedDay).map(item=>{const deal=prices.get(item.id);return {...item,deal,store:assigned.has(item.id)?assigned.get(item.id):deal?.store.id||''};});
  const main=filter?all.filter(item=>item.store===filter):all;
  const unassigned=filter?all.filter(item=>!item.store):[];
  return {all,main,unassigned};
@@ -1060,12 +1112,12 @@ function dishShopping(plan,selectedDay,totals){
 }
 const option=(id,label,selected)=>'<option value="'+e(id)+'" '+(id===selected?'selected':'')+'>'+e(label)+'</option>';
 const storeOptions=(selected,placeholder)=>option('',placeholder,selected)+shoppingContext.stores.map(({id,name})=>option(id,name,selected)).join('');
-function shoppingItem(item,withStore=true){
- const {id,buy,need,atHome,batchCovered}=item;
+function shoppingItem(item, occurrence='product'){
+ const {id,buy,need,atHome,batchCovered,deal}=item;
  const name=nameOf(id);
  const hint=atHome?'Есть дома · нужно '+ingredientAmount(id,need):batchCovered?'Нужно '+ingredientAmount(id,need)+' · запас учтён':'Купить '+ingredientAmount(id,buy);
- return '<div class="shop-item"><label class="shoprow"><input type="checkbox" '+attr('have',id)+(atHome?' checked':'')+' aria-label="Есть дома '+e(name)+'"><span>'+e(name)+'<small>'+e(hint)+'</small></span></label>'+
-   (withStore&&shoppingContext.stores.length?'<select class="assign-store" '+attr('assign-store',id)+' aria-label="Магазин для '+e(name)+'">'+storeOptions(item.store,'Без магазина')+'</select>':'')+'</div>';
+ return '<div class="shop-item"><label class="shoprow"><input type="checkbox" '+attr('have',id)+' '+attr('shop-anchor',occurrence+'|'+id)+(atHome?' checked':'')+' aria-label="Есть дома '+e(name)+'"><span>'+e(name)+'<small>'+e(hint)+'</small></span></label>'+
+   (buy?priceAdvice(deal):'')+'</div>';
 }
 function scopedShoppingMarkup(items,dishes){
  if(!items.length)return '';
@@ -1075,7 +1127,7 @@ function scopedShoppingMarkup(items,dishes){
    const relevant=dish.items.filter(item=>visible.has(item.id));
    if(!relevant.length)return '';
    const when=dateText(dish.date,{weekday:'short',day:'numeric',month:'short'});
-   return '<section class="panel shop dish-shopping"><p class="muted shop-meal-date">'+e(when+' · '+dish.label)+'</p><h2>'+btn('detail',e(dish.recipe.title),'table-dish',attr('id',dish.recipe.id)+' '+attr('person',dish.person))+'</h2>'+relevant.map(item=>shoppingItem(item,false)).join('')+'</section>';
+   return '<section class="panel shop dish-shopping"><p class="muted shop-meal-date">'+e(when+' · '+dish.label)+'</p><h2>'+btn('detail',e(dish.recipe.title),'table-dish',attr('id',dish.recipe.id)+' '+attr('person',dish.person))+'</h2>'+relevant.map(item=>shoppingItem(item,dish.date+"|"+dish.label+"|"+dish.recipe.id)).join('')+'</section>';
   }).join('')+'</div>';
  }
  const groups=items.reduce((buckets,item)=>{
@@ -1622,13 +1674,7 @@ document.addEventListener("change",async event=>{
   history.replaceState(null,'',location.pathname+location.search+(shopStore?'#shop?store='+encodeURIComponent(shopStore):'#shop'));
   render();document.querySelector('#shop-store')?.focus();
  }
- if(input.hasAttribute('data-assign-store')){
-  const id=input.dataset.assignStore;
-  if(!shoppingRows(active(),shopDay()).some(row=>row.id===id)||input.value&&!shoppingContext.stores.some(store=>store.id===input.value))return;
-  state.shopStores[id]=input.value;
-  save();render();
-  [...app.querySelectorAll('[data-assign-store]')].find(select=>select.dataset.assignStore===id)?.focus();
- }
+
  if(input.id==="portion"&&modal?.kind==="detail"){
   modal.mode=input.value;
   syncRecipePortions();
@@ -1637,8 +1683,7 @@ document.addEventListener("change",async event=>{
   const id=input.dataset.have;
   if(!shoppingRows(active(),shopScope==="day"?day:null).some(item=>item.id===id))return;
   state.stockMarks[id]=input.checked;
-  save();render();
-  [...app.querySelectorAll("[data-have]")].find(check=>check.dataset.have===id)?.focus();
+  save();refreshShoppingAt(input);
  }
  if(input.id==="import-profile"&&input.files[0]){
   try{
@@ -1678,7 +1723,7 @@ document.addEventListener("submit",async event=>{
   updateKidPreference(form,data);return;
  }
  if(form.id==="notify-form"){
-  state.notifications={enabled:data.has("enabled"),time:String(data.get("time")),zone:String(data.get("zone")),mode:String(data.get("mode")),savedByUser:true};
+  state.notifications={enabled:data.has("enabled"),time:String(data.get("time")),zone:String(data.get("zone")),mode:"missing",timing:"tomorrow",savedByUser:true};
   save();closeDialog();announce("Настройки уведомлений сохранены.");return;
  }
  if(form.id==="scan-form"){
