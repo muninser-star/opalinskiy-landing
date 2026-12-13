@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-o0iKUZ448fBRrpMpkEO6QXqGOSAkYKjFVti163xYK94='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zIrYbB69kIWiu6nffGuaXxWibOtdx/OXnhEaXPf16yI='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
 <style>
@@ -168,7 +168,7 @@
 .shopping-actions .btn:hover{background:var(--pale)}
 .shopping-actions svg{width:16px;height:16px}
 .store-marks{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:0 0 7px 28px}
-.store-mark{width:26px;height:26px;padding:0;display:grid;place-items:center;border:1px solid transparent;border-radius:8px;font-size:.73rem;font-weight:800;line-height:1;background:var(--accent);color:var(--deep)}
+.store-mark{position:relative;width:26px;height:26px;padding:0;display:grid;place-items:center;border:1px solid transparent;border-radius:8px;font-size:.73rem;font-weight:800;line-height:1;background:var(--accent);color:var(--deep)}
 .store-mark:hover{outline:2px solid currentColor;outline-offset:1px}
 .store-mark[data-id="lenta"]{background:#ffdf36;color:#183679}
 .store-mark[data-id="perekrestok"]{background:#19754a;color:white}
@@ -177,6 +177,9 @@
 .store-mark[data-id="chizhik"]{background:#ffdc2f;color:#392d18}
 .store-mark[data-id="four-paws"]{background:#cf4f1b;color:white}
 .store-mark.is-archive{background:var(--paper);color:var(--muted);border:1px dashed var(--muted)}
+.store-mark.is-locked{background:#edf1f8;color:#405575;border:1px solid #adb9cc}
+.store-mark .store-lock{position:absolute;right:-4px;bottom:-4px;display:grid;place-items:center;width:13px;height:13px;border:1px solid #adb9cc;border-radius:4px;background:var(--paper)}
+.store-lock svg{width:9px;height:9px}
 .extra-purchase .store-marks{grid-column:1/-1}
 .shop-fab{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:5;min-height:50px;border-radius:999px;box-shadow:0 4px 16px #173c2b42}
 .shop-fab svg{width:23px;height:23px}
@@ -926,6 +929,7 @@ const icon = name=>{
     leaf:'<path d="M5 20c5-1 10-7 13-12M4 16C2 8 10 3 21 3c0 11-5 19-13 17"/>',
     edit:'<path d="m15 5 4 4M4 20l5-1 11-11a2.8 2.8 0 0 0-4-4L5 15z"/>',
     trash:'<path d="M3 6h18m-2 0-1 13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m4 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-5 4v7m4-7v7"/>',
+    lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>',
     check:'<path d="m5 12 4 4L19 6"/>'
   };
   return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[name]+'</svg>';
@@ -1238,7 +1242,7 @@ function storeAssignments(){
  return assignments;
 }
 const favoriteCategoryAliases=new Map([
- ["колбасы","колбаса"],["крабовое мясо и палочки","крабовые палочки и мясо"],["овощная корзина","овощи"]
+ ["колбасы","колбаса"],["крабовое мясо и палочки","крабовые палочки и мясо"],["овощная корзина","овощи"],["яйцо","яйца"]
 ]);
 const favoriteCategoryKey=value=>{
  const key=norm(value);
@@ -1263,38 +1267,43 @@ const favoriteCategoryPatterns=[
  ["Молоко",/молоко/],["Молочные продукты",/кефир|ряженк|сметан|простокваш/],
  ["Растительное масло",/(?:растительн|оливков|подсолнеч).*масло|масло.*(?:растительн|оливков|подсолнеч)/],
  ["Сливочное масло",/сливочн.*масло|масло.*сливочн/],["Сыр",/(?:^|\s)сыр(?:$|\s)/],
- ["Рыба и морепродукты",/рыб|минтай|треск|лосос|форел|кревет|морепродукт/],
- ["Курица",/куриц|курин|цыплен/],["Говядина",/говяд|говяж/],["Индейка",/индей|индюш/],["Свинина",/свинин|свин/],
+ ["Рыба и морепродукты",/рыб|минтай|треск|лосос|форел|кревет|морепродукт|семг|хек|сельд|скумбри/],
+ ["Курица",/куриц|курин|цыплен/],["Говядина",/говяд|говяж|телят/],["Индейка",/индей|индюш/],["Свинина",/свинин|свин/],
+ ["Птица",/птиц|утк|утин|гус|перепел/],["Мясо",/мясо|фарш|баран|ягнен/],
  ["Хлеб и выпечка",/хлеб|батон|булоч|лаваш/],["Крупы и макароны",/макарон|спагет|греч|крупа|хлоп|овсян|булгур|(?:^|\s)рис(?:$|\s)/],
  ["Фрукты",/яблок|банан|мандарин|апельсин|груш|ягод|виноград|лимон|манго|клубник|фрукт/],
- ["Овощи",/овощ|огур|томат|помидор|картоф|морков|капуст|кабач|баклаж|лук|чеснок|перец|зелень/]
+ ["Овощи",/овощ|огур|томат|помидор|картоф|морков|капуст|броккол|кабач|цукин|баклаж|тыкв|свекл|редис|лук|чеснок|перец|зелень|листов.*салат/]
 ];
+const favoriteBroaderCategory=new Map([
+ ["Курица","Птица"],["Индейка","Птица"],["Говядина","Мясо"],["Свинина","Мясо"]
+]);
 const storeMarks=new Map([["lenta","Л"],["perekrestok","П"],["dixy","Д"],["pyaterochka","5"],["chizhik","Ч"],["four-paws","4"]]);
 function favoriteStoresFor(name,category){
  const key=norm(name);
  const specific=favoriteCategoryPatterns.find(([,pattern])=>pattern.test(key))?.[0];
- const categories=new Set([specific,shoppingCategoryFor(name),category].filter(Boolean).map(favoriteCategoryKey));
+ const categories=new Set([specific,favoriteBroaderCategory.get(specific),shoppingCategoryFor(name),category].filter(Boolean).map(favoriteCategoryKey));
  const month=isoAtZone("Europe/Moscow").slice(0,7);
  const matching=shoppingContext.favorites.flatMap(offer=>{
   if(!offer||typeof offer.category!=="string"||!categories.has(favoriteCategoryKey(offer.category))||
     (offer.month!=="*"&&(!/^\d{4}-(0[1-9]|1[0-2])$/.test(offer.month)||offer.month>month)))return [];
   const store=shoppingContext.stores.find(item=>item.id===offer.store_id);
-  return store?[{...offer,store,archived:offer.month!=="*"&&offer.month!==month}]:[];
+  return store?[{...offer,store,locked:offer.locked===true,archived:offer.month!=="*"&&offer.month!==month}]:[];
  });
- const active=matching.filter(offer=>!offer.archived);
+ const current=matching.filter(offer=>!offer.archived);
  const latest=matching.map(offer=>offer.month).sort().at(-1);
- const selected=active.length?active:matching.filter(offer=>offer.month===latest);
- return selected.sort((a,b)=>(b.pct||0)-(a.pct||0)||a.store.name.localeCompare(b.store.name,"ru"))
+ const selected=current.length?current:matching.filter(offer=>offer.month===latest);
+ return selected.sort((a,b)=>Number(a.locked)-Number(b.locked)||(b.pct||0)-(a.pct||0)||a.store.name.localeCompare(b.store.name,"ru"))
   .filter((offer,index,ordered)=>ordered.findIndex(other=>other.store.id===offer.store.id)===index);
 }
 const favoriteMonth=month=>month==="*"?"Постоянная категория":dateText(month+"-01",{month:"long",year:"numeric"});
 function favoriteStoreMarkup(stores){
  if(!stores?.length)return "";
- return '<div class="store-marks" aria-label="Любимые категории магазинов">'+stores.map(({store,category,month,archived,pct})=>{
-  const label=store.name+" · "+category+(pct?" · "+priceText(pct)+"%":"")+(archived?" · архив":"");
+ return '<div class="store-marks" aria-label="Любимые категории магазинов">'+stores.map(({store,category,month,archived,pct,locked})=>{
+  const label=store.name+" · "+category+(pct?" · "+priceText(pct)+"%":"")+(archived?" · архив":"")+(locked?" · категория закрыта":"");
   const mark=storeMarks.get(store.id)||store.name.trim().slice(0,2);
-  return '<button type="button" class="store-mark'+(archived?" is-archive":"")+'" data-act="shop-favorite-info" '+
-   attr("id",store.id)+' '+attr("value",category)+' '+attr("month",month)+' aria-label="'+e(label)+'" title="'+e(label)+'">'+e(mark)+'</button>';
+  return '<button type="button" class="store-mark'+(archived?" is-archive":"")+(locked?" is-locked":"")+'" data-act="shop-favorite-info" '+
+   attr("id",store.id)+' '+attr("value",category)+' '+attr("month",month)+' aria-label="'+e(label)+'" title="'+e(label)+'">'+e(mark)+
+   (locked?'<span class="store-lock" aria-hidden="true">'+icon("lock")+'</span>':"")+'</button>';
  }).join("")+'</div>';
 }
 function favoriteStoreModal(id,category,month){
@@ -1304,7 +1313,7 @@ function favoriteStoreModal(id,category,month){
  const archived=month!=="*"&&month!==isoAtZone("Europe/Moscow").slice(0,7);
  modal={kind:"shop-favorite-info"};
  show('<h2>'+e(store.name)+'</h2><p>Любимая категория «'+e(category)+'»</p>'+
-  '<p class="muted">'+(archived?"Архив · ":"")+e(favoriteMonth(month))+'</p>'+
+  '<p class="muted">'+(archived?"Архив · ":"")+(offer.locked?"Категория закрыта · ":"")+e(favoriteMonth(month))+'</p>'+
   (offer.pct?'<p><strong>'+e(priceText(offer.pct))+'%</strong>'+(offer.reward?' · '+e(offer.reward):"")+'</p>':"")+
   (offer.conditions?'<p>'+e(offer.conditions)+'</p>':""));
 }
