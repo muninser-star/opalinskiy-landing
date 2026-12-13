@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-L98xpMM0tR/NDSk40qVh1THUw+3VL46+0j4bf1zTJPc='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-o0iKUZ448fBRrpMpkEO6QXqGOSAkYKjFVti163xYK94='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
 <style>
@@ -1237,14 +1237,32 @@ function storeAssignments(){
  }
  return assignments;
 }
+const favoriteCategoryAliases=new Map([
+ ["колбасы","колбаса"],["крабовое мясо и палочки","крабовые палочки и мясо"],["овощная корзина","овощи"]
+]);
+const favoriteCategoryKey=value=>{
+ const key=norm(value);
+ return favoriteCategoryAliases.get(key)||key;
+};
 const favoriteCategoryPatterns=[
- ["Йогурты",/йогурт|actimel|актимел|панн?а[\s-]*котт?а/],
+ ["Мороженое",/мороженое|пломбир|эскимо|сорбет/],
+ ["Сосиски",/сосиск/],["Колбаса",/колбас|салями|сервелат/],
+ ["Колбасы и сосиски",/сардельк|ветчин/],
+ ["Паштеты",/паштет/],
+ ["Сырки глазированные",/глазир.*сыр(?:ок|к)|сыр(?:ок|к).*глазир/],
+ ["Крабовые палочки и мясо",/крабов.*(?:мяс|палоч)|(?:мяс|палоч).*краб/],
+ ["Соусы и майонез",/соус|майонез|кетчуп/],
+ ["Грибы",/гриб(?:ы|ов|ами|а)?(?=$|[^\p{L}])|шампиньон|вешенк|лисичк|опят|шиитак|портобел/u],
+ ["Хлопья и каши для завтрака",/^(?:хлопья|мюсли)$|(?:овсян|пшенич|кукурузн|ржан|ячменн|рисов|гречнев|многозерн).*хлоп|смесь круп|мюсли|гранол|завтрачн.*хлоп|каш.*(?:для завтрака|быстрого приготовления|моментальн)|(?:для завтрака|быстрого приготовления).*каш/],
+ ["Молочные коктейли и десерты",/молоч.*(?:коктейл|десерт|пудинг)|(?:коктейл|десерт|пудинг).*молоч|(?:творожн|йогуртов).*десерт|десерт.*(?:творожн|йогуртов)|панн?а[\s-]*котт?а/],
+ ["Вафли, кексы и рулеты",/вафл|кекс|маффин|рулет.*(?:бисквит|слад|крем|шоколад|джем)|(?:бисквит|слад|крем|шоколад|джем).*рулет/],
+ ["Замороженные продукты",/замороженные|замороженная|замороженный/],
+ ["Йогурты",/йогурт|actimel|актимел/],
  ["Сыр",/творожн.*сыр|сыр.*творожн/],
  ["Творог",/творог|творож/],["Яйца",/яйц/],["Сливки",/сливки/],
  ["Молоко",/молоко/],["Молочные продукты",/кефир|ряженк|сметан|простокваш/],
  ["Растительное масло",/(?:растительн|оливков|подсолнеч).*масло|масло.*(?:растительн|оливков|подсолнеч)/],
  ["Сливочное масло",/сливочн.*масло|масло.*сливочн/],["Сыр",/(?:^|\s)сыр(?:$|\s)/],
- ["Колбасы и сосиски",/колбас|сосиск|сардельк|ветчин/],
  ["Рыба и морепродукты",/рыб|минтай|треск|лосос|форел|кревет|морепродукт/],
  ["Курица",/куриц|курин|цыплен/],["Говядина",/говяд|говяж/],["Индейка",/индей|индюш/],["Свинина",/свинин|свин/],
  ["Хлеб и выпечка",/хлеб|батон|булоч|лаваш/],["Крупы и макароны",/макарон|спагет|греч|крупа|хлоп|овсян|булгур|(?:^|\s)рис(?:$|\s)/],
@@ -1255,10 +1273,10 @@ const storeMarks=new Map([["lenta","Л"],["perekrestok","П"],["dixy","Д"],["py
 function favoriteStoresFor(name,category){
  const key=norm(name);
  const specific=favoriteCategoryPatterns.find(([,pattern])=>pattern.test(key))?.[0];
- const categories=new Set([specific,shoppingCategoryFor(name),category].filter(Boolean).map(norm));
+ const categories=new Set([specific,shoppingCategoryFor(name),category].filter(Boolean).map(favoriteCategoryKey));
  const month=isoAtZone("Europe/Moscow").slice(0,7);
  const matching=shoppingContext.favorites.flatMap(offer=>{
-  if(!offer||typeof offer.category!=="string"||!categories.has(norm(offer.category))||
+  if(!offer||typeof offer.category!=="string"||!categories.has(favoriteCategoryKey(offer.category))||
     (offer.month!=="*"&&(!/^\d{4}-(0[1-9]|1[0-2])$/.test(offer.month)||offer.month>month)))return [];
   const store=shoppingContext.stores.find(item=>item.id===offer.store_id);
   return store?[{...offer,store,archived:offer.month!=="*"&&offer.month!==month}]:[];
@@ -1266,13 +1284,14 @@ function favoriteStoresFor(name,category){
  const active=matching.filter(offer=>!offer.archived);
  const latest=matching.map(offer=>offer.month).sort().at(-1);
  const selected=active.length?active:matching.filter(offer=>offer.month===latest);
- return selected.filter((offer,index)=>selected.findIndex(other=>other.store.id===offer.store.id)===index);
+ return selected.sort((a,b)=>(b.pct||0)-(a.pct||0)||a.store.name.localeCompare(b.store.name,"ru"))
+  .filter((offer,index,ordered)=>ordered.findIndex(other=>other.store.id===offer.store.id)===index);
 }
 const favoriteMonth=month=>month==="*"?"Постоянная категория":dateText(month+"-01",{month:"long",year:"numeric"});
 function favoriteStoreMarkup(stores){
  if(!stores?.length)return "";
- return '<div class="store-marks" aria-label="Любимые категории магазинов">'+stores.map(({store,category,month,archived})=>{
-  const label=store.name+" · "+category+(archived?" · архив":"");
+ return '<div class="store-marks" aria-label="Любимые категории магазинов">'+stores.map(({store,category,month,archived,pct})=>{
+  const label=store.name+" · "+category+(pct?" · "+priceText(pct)+"%":"")+(archived?" · архив":"");
   const mark=storeMarks.get(store.id)||store.name.trim().slice(0,2);
   return '<button type="button" class="store-mark'+(archived?" is-archive":"")+'" data-act="shop-favorite-info" '+
    attr("id",store.id)+' '+attr("value",category)+' '+attr("month",month)+' aria-label="'+e(label)+'" title="'+e(label)+'">'+e(mark)+'</button>';
@@ -1286,6 +1305,7 @@ function favoriteStoreModal(id,category,month){
  modal={kind:"shop-favorite-info"};
  show('<h2>'+e(store.name)+'</h2><p>Любимая категория «'+e(category)+'»</p>'+
   '<p class="muted">'+(archived?"Архив · ":"")+e(favoriteMonth(month))+'</p>'+
+  (offer.pct?'<p><strong>'+e(priceText(offer.pct))+'%</strong>'+(offer.reward?' · '+e(offer.reward):"")+'</p>':"")+
   (offer.conditions?'<p>'+e(offer.conditions)+'</p>':""));
 }
 function groceryChoices(plan,selectedDay,filter=shopStore){
