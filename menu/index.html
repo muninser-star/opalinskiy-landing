@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SXFDvVJ5DoeqoBRZcB2wBDa6B5njz6VdDUAAv5oOXWc='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-24h2AEtadidRIzcgAN9QSsW71+nSvEEaAJrk2jVxf6I='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
 <style>
@@ -457,8 +457,14 @@ const initial=()=>({profile:structuredClone(generic),favorites:[],stock:{},weeks
 const menuOrigin="https://www.opalinskiy.ru";
 const menuEndpoint="https://cuhplpukqhdfutcymtmv.supabase.co/functions/v1/family-menu";
 const sessionKey="family-menu-access-v1";
+const sessionOnlyKey="family-menu-session-only-v1";
+const deviceDatabase="family-menu-device-v1";
+const deviceRecordKey="browser";
 const cloud={status:"local",revision:0,busy:false,pending:false,vision:false,telegram:false,dirty:false,initialized:false};
-let accessKey="", accessMessage="";
+let accessKey="", accessMessage="", deviceAccess=null, accessLoading=true;
+const currentCredential=()=>accessKey||deviceAccess;
+const canRememberBrowser=()=>typeof indexedDB!=="undefined"&&!!globalThis.crypto?.subtle;
+const deviceIdPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const validAccessKey=value=>/^[0-9a-f]{64}$/i.test(value||"");
 function setAccessKey(value){
  accessKey=validAccessKey(value)?value:"";
@@ -477,26 +483,103 @@ function pastedAccessKey(value){
   return validAccessKey(key)?key:"";
  }catch{return "";}
 }
-function prepareAccess(){
+async function deviceStorage(mode,operation){
+ const db=await new Promise((resolve,reject)=>{
+  const request=indexedDB.open(deviceDatabase,1);
+  request.onupgradeneeded=()=>request.result.createObjectStore("access");
+  request.onerror=()=>reject(request.error);
+  request.onsuccess=()=>resolve(request.result);
+ });
+ try{
+  return await new Promise((resolve,reject)=>{
+   const transaction=db.transaction("access",mode);
+   const request=operation(transaction.objectStore("access"));
+   transaction.oncomplete=()=>resolve(request.result);
+   transaction.onerror=transaction.onabort=()=>reject(transaction.error);
+  });
+ }finally{db.close();}
+}
+function putDevice(value){
+ return deviceStorage("readwrite",store=>store.put(value,deviceRecordKey));
+}
+async function readDevice(){
+ if(!canRememberBrowser())return null;
+ try{
+  const value=await deviceStorage("readonly",store=>store.get(deviceRecordKey));
+  return deviceIdPattern.test(value?.id)&&value.privateKey?.type==="private"?value:null;
+ }catch{return null;}
+}
+async function discardDevice(id){
+ if(!id||!canRememberBrowser())return;
+ try{
+  await deviceStorage("readwrite",store=>{
+   const request=store.get(deviceRecordKey);
+   request.onsuccess=()=>{if(request.result?.id===id)store.delete(deviceRecordKey);};
+   return request;
+  });
+ }catch{}
+}
+async function rememberAccess(){
+ const key=accessKey;
+ if(!key||!canRememberBrowser())return false;
+ try{
+  const keys=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},false,["sign","verify"]);
+  const publicKey=await crypto.subtle.exportKey("jwk",keys.publicKey);
+  const {id}=await cloudCall("device_register",{public_key:publicKey});
+  if(!deviceIdPattern.test(id)||key!==accessKey)return false;
+  const device={id,privateKey:keys.privateKey};
+  await putDevice(device);
+  if(key!==accessKey){await discardDevice(id);return false;}
+  deviceAccess=device;
+  setAccessKey("");
+  return true;
+ }catch{return false;}
+}
+function chooseSessionOnly(only){
+ try{
+  if(only)sessionStorage.setItem(sessionOnlyKey,"yes");
+  else sessionStorage.removeItem(sessionOnlyKey);
+ }catch{}
+}
+async function prepareAccess(){
  const params=new URLSearchParams(location.hash.slice(1));
  if(params.has("access"))history.replaceState(null,"",location.pathname+location.search);
  if(location.origin!==menuOrigin){
   accessMessage="Откройте семейную ссылку на www.opalinskiy.ru.";
   return;
  }
- if(params.has("access")){
+ if(validAccessKey(params.get("access"))){
+  chooseSessionOnly(false);
   setAccessKey(params.get("access"));
-  if(!accessKey)accessMessage="Откройте актуальную семейную ссылку.";
+  if(!await rememberAccess()&&accessKey)notice="В этом браузере действует вход до закрытия окна.";
   return;
  }
- try{setAccessKey(sessionStorage.getItem(sessionKey));}catch{}
+ deviceAccess=await readDevice();
+ if(deviceAccess){setAccessKey("");return;}
+ if(params.has("access")){accessMessage="Откройте актуальную семейную ссылку.";return;}
+ let sessionOnly=false;
+ try{
+  setAccessKey(sessionStorage.getItem(sessionKey));
+  sessionOnly=sessionStorage.getItem(sessionOnlyKey)==="yes";
+ }catch{}
+ if(accessKey&&!sessionOnly)await rememberAccess();
 }
-function revokeAccess(){
- setAccessKey("");accessMessage="Ссылка больше не действует. Вставьте актуальную семейную ссылку или ключ.";
+async function revokeAccess(message="Сеанс завершён. Откройте семейную ссылку."){
+ const saved=deviceAccess;
+ deviceAccess=null;setAccessKey("");chooseSessionOnly(false);accessMessage=message;
  cloud.initialized=false;cloud.pending=false;cloud.dirty=false;cloud.revision=0;
  cloud.status="local";cloud.vision=false;cloud.telegram=false;
  diary=null;kidsPreferences=null;kid=3;shoppingContext=emptyShoppingContext();state=hydrate(initial());notice="";recipeQuery="";swapFrom=null;dragged=null;
- closeDialog();dialog.replaceChildren();render();
+ closeDialog();dialog.replaceChildren();
+ if(saved)await discardDevice(saved.id);
+ render();
+}
+async function signOut(target){
+ target.disabled=true;
+ if(deviceAccess){
+  try{await cloudCall("device_forget");}catch{}
+ }
+ await revokeAccess("Вы вышли на этом устройстве.");
 }
 let diary=null;
 let kidsPreferences=null,kid=3;
@@ -539,15 +622,26 @@ function isoAtZone(zone){
  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
  return ["year","month","day"].map(x=>parts.find(p=>p.type===x).value).join("-");
 }
+async function deviceRequest(device,message){
+ const issuedAt=Date.now(),nonce=crypto.randomUUID();
+ const text=["family-menu-device-v1",device.id,issuedAt,nonce,message].join("\n");
+ const signed=await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},device.privateKey,new TextEncoder().encode(text));
+ const signature=btoa(String.fromCharCode(...new Uint8Array(signed))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+ return JSON.stringify({issuedAt,nonce,signature,message});
+}
 async function cloudCall(action,payload={}){
- const key=accessKey;
- if(!key)throw Error("auth");
+ const credential=currentCredential();
+ if(!credential)throw Error("auth");
+ const message=JSON.stringify({action,...payload});
+ const key=typeof credential==="string"?credential:"device."+credential.id;
+ const body=typeof credential==="string"?message:await deviceRequest(credential,message);
+ if(credential!==currentCredential())throw Error("auth");
  const res=await fetch(menuEndpoint,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","x-family-menu-key":key},
-   body:JSON.stringify({action,...payload}),signal:AbortSignal.timeout(action==="scan"||action==="propose"?52000:15000)});
- if(key!==accessKey)throw Error("auth");
- if(res.status===401||res.status===403){revokeAccess();throw Error("auth");}
+   body,signal:AbortSignal.timeout(action==="scan"||action==="propose"?52000:action==="device_forget"?5000:15000)});
+ if(credential!==currentCredential())throw Error("auth");
+ if(res.status===401||res.status===403){await revokeAccess();throw Error("auth");}
  const data=await res.json();
- if(key!==accessKey)throw Error("auth");
+ if(credential!==currentCredential())throw Error("auth");
  if(!res.ok)throw Error(data.code||"unavailable");
  return data;
 }
@@ -580,7 +674,7 @@ function defaultProfile(profile){
  return JSON.stringify(profile)===JSON.stringify(generic);
 }
 async function connectCloud(preference){
- if(!accessKey||cloud.busy)return;
+ if(accessLoading||!currentCredential()||cloud.busy)return;
  cloud.busy=true;
  cloud.status="connecting";
  if(!cloud.initialized)render();else updateCloudBadge();
@@ -610,12 +704,13 @@ async function connectCloud(preference){
   }
   const generated=!state.weeks[week];
   if(generated)state.weeks[week]=makeWeek(week,basicPrefs());
-  cloud.initialized=true;cloud.status="ready";cloud.dirty=generated||migrated||!remote||(preference!=="cloud"&&localChanges);
+  accessMessage="";cloud.initialized=true;cloud.status="ready";cloud.dirty=generated||migrated||!remote||(preference!=="cloud"&&localChanges);
   render();
   if(modal?.kind==="cloud")cloudModal();
   if(screen==="shop")void loadShoppingContext();
  }catch(err){
   if(err.message!=="auth"){
+   if(err.message==="device_clock")accessMessage="Проверьте дату и время на устройстве и попробуйте ещё раз.";
    cloud.status="error";render();
    if(modal?.kind==="cloud")cloudModal();
   }
@@ -1091,12 +1186,12 @@ const shopDay=()=>shopScope==='day'?day:null;
 const dashGroceries='https://dash.opalinskiy.ru/groceries/';
 async function loadShoppingContext(reload=false){
  if(!cloud.initialized||shoppingContext.status==='loading'||(!reload&&shoppingContext.status==='ready'))return;
- const key=accessKey;
+ const key=currentCredential();
  shoppingContext.status='loading';
  if(screen==='shop')render();
  try{
   const data=await cloudCall('shopping_context',{include_locked:true});
-  if(accessKey!==key)return;
+  if(currentCredential()!==key)return;
   shoppingContext={
    status:'ready',stores:(data.stores||[]).filter(s=>storeIdPattern.test(s?.id)&&typeof s.name==='string'),
    assignments:Array.isArray(data.assignments)?data.assignments:[],offers:Array.isArray(data.offers)?data.offers:[],
@@ -1104,7 +1199,7 @@ async function loadShoppingContext(reload=false){
   };
   if(shopStore&&!shoppingContext.stores.some(store=>store.id===shopStore))shopStore='';
  }catch{
-  if(accessKey!==key)return;
+  if(currentCredential()!==key)return;
   shoppingContext.status='error';
  }
  if(screen==='shop')render();
@@ -1525,12 +1620,15 @@ function syncShoppingAddButton(){
 window.addEventListener("scroll",syncShoppingAddButton,{passive:true});
 function render(){
  if(!cloud.initialized){
-  const loading=cloud.status==="connecting";
-  const message=loading?"Загружаю семейное меню…":accessKey?"Связи с сервером пока нет.":accessMessage||"Откройте семейную ссылку или вставьте её ниже.";
-  const form='<form id="access-form" autocomplete="off"><label>Семейная ссылка или ключ<input type="password" name="access" required maxlength="300" autocapitalize="off" spellcheck="false"></label><div class="formend"><button class="btn primary">Открыть меню</button></div></form>';
+  const loading=accessLoading||cloud.status==="connecting";
+  const credential=currentCredential();
+  const message=loading?"Загружаю семейное меню…":accessMessage||(credential?"Связи с сервером пока нет.":"Откройте семейную ссылку или вставьте её ниже.");
+  const preference=canRememberBrowser()?'<label class="tick"><input type="checkbox" name="remember" checked> Запомнить вход на этом устройстве</label>':"";
+  const form='<form id="access-form" autocomplete="off"><label>Семейная ссылка или ключ<input type="password" name="access" required maxlength="300" autocapitalize="off" spellcheck="false"></label>'+
+   preference+'<div class="formend"><button class="btn primary">Открыть меню</button></div></form>';
   app.innerHTML='<main class="wrap"><section class="panel sidebox access-screen"><h1>Семейное меню</h1><p role="status">'+e(message)+'</p>'+
-   (accessKey&&!loading?btn("cloud-retry","Попробовать ещё раз","secondary"):"")+
-   (location.origin===menuOrigin&&!loading?form:"")+
+   (credential&&!loading?btn("cloud-retry","Попробовать ещё раз","secondary")+btn("sign-out","Выйти на этом устройстве","quiet"):"")+
+   (location.origin===menuOrigin&&!loading&&!credential?form:"")+
    (loading?"":'<div id="pwa-install" class="pwa-install"></div>')+'</section></main>';
   updateInstallControl();
   return;
@@ -1797,7 +1895,7 @@ function profileModal(){
  show('<h2>Семейный профиль</h2><p class="muted">Цели и размер порций можно настроить для каждого. Оставьте цель пустой, если её нет.</p><form id="profile-form"><div class="profiles">'+p.names.map((name,i)=>'<fieldset><legend>'+e(name)+'</legend><div class="profile-row"><label>Имя<input name="name'+i+'" maxlength="36" required value="'+e(name)+'"></label><label>Доля порции<input name="factor'+i+'" type="number" min="0.1" max="3" step="0.05" required value="'+p.factors[i]+'"></label></div><div class="profile-macros">'+["Ккал","Белки, г","Жиры, г","Углеводы, г"].map((label,j)=>'<label>'+label+'<input type="number" min="0" max="'+(j?1500:9000)+'" name="macro'+i+'-'+j+'" value="'+(p.goals[i][j]||"")+'"></label>').join("")+'</div></fieldset>').join("")+'</div><label>Исключить из общей еды<input name="exclude" value="'+e(p.excluded.join(", "))+'" placeholder="Через запятую"></label><label class="tick"><input type="checkbox" name="soft" '+(p.soft?"checked":"")+'> Предлагать мягкие блюда чаще</label><label>Творог · максимум раз в неделю<input type="number" name="curd" min="0" max="28" value="'+p.maxCurd+'"><small>0 — без ограничения</small></label>'+
  '<div class="food-preferences"><h3>Предпочтения</h3>'+p.names.map((name,i)=>'<label>'+e(name)+'<textarea rows="3" maxlength="600" name="food-notes-'+i+'">'+e(p.foodNotes?.[i])+'</textarea></label>').join("")+'</div>'+
  (p.tips.length?'<div class="banner"><b>Правила вашего стола</b><ul>'+p.tips.map(t=>'<li>'+e(t)+'</li>').join("")+'</ul></div>':'')+
-  '<div class="formend"><label class="btn secondary upload">Загрузить профиль<input type="file" id="import-profile" accept=".json,application/json"></label>'+btn("export-profile","Скачать профиль","secondary")+'<button class="btn primary">Сохранить</button></div><p class="muted">Файл профиля можно загрузить в браузере другого члена семьи.</p></form>',true);
+  '<div class="formend"><label class="btn secondary upload">Загрузить профиль<input type="file" id="import-profile" accept=".json,application/json"></label>'+btn("export-profile","Скачать профиль","secondary")+'<button class="btn primary">Сохранить</button></div><p class="muted">Файл профиля можно загрузить в браузере другого члена семьи.</p></form><hr>'+btn("sign-out","Выйти на этом устройстве"),true);
 }
 function surveyModal(target=shift(week,7), supplied=null){
  const prefs=supplied||state.weeks[target]?.prefs||active().prefs;
@@ -1919,6 +2017,7 @@ document.addEventListener("click",async event=>{
   case "close": closeDialog();break;
   case "survey": surveyModal();break;
   case "profile": profileModal();break;
+  case "sign-out": await signOut(target);break;
   case "cloud": cloudModal();break;
   case "install-menu": {
    const prompt=installPrompt;
@@ -2117,15 +2216,20 @@ document.addEventListener("submit",async event=>{
   save();syncRecipePortions();input.focus();return;
  }
  if(form.id==="access-form"){
-  if(location.origin!==menuOrigin||cloud.busy)return;
+  if(location.origin!==menuOrigin||accessLoading||cloud.busy)return;
   const key=pastedAccessKey(data.get("access"));
+  const remember=data.has("remember");
   form.reset();
   if(!key){
    showFormError(form,"Вставьте семейную ссылку целиком или её ключ из 64 символов.");
    form.elements.access.focus();return;
   }
-  setAccessKey(key);accessMessage="";
-  try{await connectCloud();}catch{}
+  setAccessKey(key);accessMessage="";chooseSessionOnly(!remember);
+  accessLoading=true;render();
+  if(remember&&!await rememberAccess()&&accessKey)notice="В этом браузере действует вход до закрытия окна.";
+  accessLoading=false;
+  if(currentCredential()){try{await connectCloud();}catch{}}
+  else render();
   return;
  }
  if(form.id==="recipe-draft"){
@@ -2200,12 +2304,15 @@ app.addEventListener("drop",event=>{
  dragged=null;
 });
 app.addEventListener("dragend",()=>{dragged=null;});
-prepareAccess();
 route();
 if("serviceWorker" in navigator){
  void navigator.serviceWorker.register("./sw.js").catch(()=>{});
 }
-void connectCloud().catch(()=>{});
+void prepareAccess().finally(()=>{
+ accessLoading=false;
+ if(currentCredential())void connectCloud().catch(()=>{});
+ else render();
+});
 window.addEventListener("online",()=>void connectCloud().catch(()=>{}));
 
 </script>
