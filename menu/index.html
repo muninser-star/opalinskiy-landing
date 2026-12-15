@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-74YgQGfrJKCCODCjPDMtyMHyPldI+B4RepduJBI+pvc='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-DmbtPpIqP6KgArKjdCO4ceBC+JtZzY69pOHtM+skLE0='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
 <style>
@@ -1436,7 +1436,7 @@ function groceryChoices(plan,selectedDay,filter=shopStore){
   return {...item,category:item.category||shoppingCategoryFor(item.name),deal,favorites:favoriteStoresFor(item.name,item.category),
    records:references(item.name,deal),store:deal&&!deal.archived?deal.store.id:""};
  });
- return {all,main,unassigned,extras:filter?extras.filter(item=>item.store===filter):extras,
+ return {all,main,unassigned,prices,extras:filter?extras.filter(item=>item.store===filter):extras,
   unassignedExtras:filter?extras.filter(item=>!item.store):[]};
 }
 function dishShopping(plan,selectedDay,totals){
@@ -1467,15 +1467,15 @@ const option=(id,label,selected)=>'<option value="'+e(id)+'" '+(id===selected?'s
 const storeOptions=(selected,placeholder)=>option('',placeholder,selected)+shoppingContext.stores.map(({id,name})=>option(id,name,selected)).join('');
 const shopRowAction=(action,glyph,id,name,label,when="")=>btn(action,icon(glyph),"icon quiet",
  attr("id",id)+' '+attr("day",when)+' aria-label="'+e(label+' '+name)+'" title="'+e(label)+'"');
-function shoppingItem(item, occurrence='product', when=shopDay()||""){
+function shoppingItem(item, prices, occurrence='product', when=shopDay()||""){
  const {id,buy,need,atHome,batchCovered,deal,records,favorites}=item;
  const name=nameOf(id);
  const hint=atHome?'Есть дома · нужно '+ingredientAmount(id,need):batchCovered?'Нужно '+ingredientAmount(id,need)+' · запас учтён':'Купить '+ingredientAmount(id,buy);
  return '<div class="shop-item"><div class="shopping-line"><label class="shoprow"><input type="checkbox" '+attr('have',id)+' '+attr('shop-anchor',occurrence+'|'+id)+(atHome?' checked':'')+' aria-label="Есть дома '+e(name)+'"><span>'+e(name)+'<small>'+e(hint)+'</small></span></label>'+
    '<div class="shopping-actions">'+shopRowAction("shop-remove","trash",id,name,"Убрать из покупок",when)+'</div></div>'+
-   favoriteStoreMarkup(favorites)+(buy?priceAdvice(deal)+priceReferences(records,!!shopStore):'')+'</div>';
+   favoriteStoreMarkup(favorites)+(buy?priceAdvice(deal)+priceReferences(records,!!shopStore)+promotionDetails(name,foods[id]?.[1],prices,when):'')+'</div>';
 }
-function scopedShoppingMarkup(items,dishes,extras,selectedDay){
+function scopedShoppingMarkup(items,dishes,extras,selectedDay,prices){
  if(!items.length&&!extras.length)return "";
  if(shopGrouping==="dishes"){
   const visible=new Set(items.map(item=>item.id));
@@ -1483,15 +1483,15 @@ function scopedShoppingMarkup(items,dishes,extras,selectedDay){
    const relevant=dish.items.filter(item=>visible.has(item.id));
    if(!relevant.length)return "";
    const when=dateText(dish.date,{weekday:"short",day:"numeric",month:"short"});
-   return '<section class="panel shop dish-shopping"><p class="muted shop-meal-date">'+e(when+' · '+dish.label)+'</p><h2>'+btn("detail",e(dish.recipe.title),"table-dish",attr("id",dish.recipe.id)+' '+attr("person",dish.person))+'</h2>'+relevant.map(item=>shoppingItem(item,dish.date+"|"+dish.label+"|"+dish.recipe.id,dish.date)).join("")+'</section>';
+   return '<section class="panel shop dish-shopping"><p class="muted shop-meal-date">'+e(when+' · '+dish.label)+'</p><h2>'+btn("detail",e(dish.recipe.title),"table-dish",attr("id",dish.recipe.id)+' '+attr("person",dish.person))+'</h2>'+relevant.map(item=>shoppingItem(item,prices,dish.date+"|"+dish.label+"|"+dish.recipe.id,dish.date)).join("")+'</section>';
   }).join("");
   return (dishCards?'<div class="shopgrid">'+dishCards+'</div>':"")+
-   (extras.length?'<section class="panel extra-purchases"><h2>Дополнительные покупки</h2>'+extras.map(item=>extraShoppingItem(item,selectedDay,true)).join("")+'</section>':"");
+   (extras.length?'<section class="panel extra-purchases"><h2>Дополнительные покупки</h2>'+extras.map(item=>extraShoppingItem(item,prices,selectedDay,true)).join("")+'</section>':"");
  }
  const groups=new Map();
  const add=(category,markup)=>groups.set(category,(groups.get(category)||"")+markup);
- items.forEach(item=>add(Object.hasOwn(foods,item.id)?foods[item.id][1]:otherShoppingCategory,shoppingItem(item)));
- extras.forEach(item=>add(item.category,extraShoppingItem(item,selectedDay,false)));
+ items.forEach(item=>add(Object.hasOwn(foods,item.id)?foods[item.id][1]:otherShoppingCategory,shoppingItem(item,prices)));
+ extras.forEach(item=>add(item.category,extraShoppingItem(item,prices,selectedDay,false)));
  return '<div class="shopgrid">'+[...new Set([...shoppingCategories,...groups.keys()])].filter(category=>groups.has(category)).map(category=>'<section class="panel shop"><h2>'+e(category)+'</h2>'+groups.get(category)+'</section>').join("")+'</div>';
 }
 function extraShoppingFor(selectedDay){
@@ -1500,13 +1500,13 @@ function extraShoppingFor(selectedDay){
   .sort((a,b)=>a.date.localeCompare(b.date));
 }
 const extraPurchaseDate=when=>dateText(when,{weekday:"short",day:"numeric",month:"short"});
-function extraShoppingItem(item,selectedDay,showCategory){
+function extraShoppingItem(item,prices,selectedDay,showCategory){
  const details=[showCategory?item.category:"",item.amount,selectedDay?"":extraPurchaseDate(item.date)].filter(Boolean).join(" · ");
  return '<div class="shop-item extra-item extra-purchase"><label class="shoprow"><input type="checkbox" '+attr("extra-have",item.id)+' '+attr("shop-anchor","extra|"+item.id)+(item.atHome?" checked":"")+
   ' aria-label="Есть дома '+e(item.name)+'"><span>'+e(item.name)+(details?'<small>'+e(details)+'</small>':"")+'</span></label>'+
   '<div class="shopping-actions">'+shopRowAction("edit-extra-purchase","edit",item.id,item.name,"Изменить")+
   shopRowAction("shop-remove-extra","trash",item.id,item.name,"Удалить")+'</div>'+favoriteStoreMarkup(item.favorites)+
-  (item.atHome?"":priceAdvice(item.deal)+priceReferences(item.records,!!shopStore))+'</div>';
+  (item.atHome?"":priceAdvice(item.deal)+priceReferences(item.records,!!shopStore)+promotionDetails(item.name,item.category,prices,selectedDay))+'</div>';
 }
 const autoCategoryLabel=name=>name.trim()?"Автоматически · "+shoppingCategoryFor(name):"Автоматически";
 function extraPurchaseModal(id){
@@ -1555,15 +1555,14 @@ function shoppingDeleteModal(id,when,extra=false){
   '<div class="formend">'+btn("close","Отмена")+btn("shop-confirm-delete",label,"primary")+'</div>');
 }
 const promotionStores=[
- {id:"pyaterochka",name:"Пятёрочка",slug:"5ka"},
- {id:"lenta",name:"Гипер Лента",slug:"lenta-giper"},
- {id:"dixy",name:"Дикси",slug:"dixy"},
- {id:"chizhik",name:"Чижик",slug:"chizhik"},
- {id:"kuul-klever",name:"КуулКлевер",slug:"kuul-klever-myasnov-otdohni"},
- {id:"vkusvill",name:"ВкусВилл",slug:"vkusvill_offline"},
- {id:"perekrestok",name:"Перекрёсток",slug:"perekrestok"}
+ {id:"pyaterochka",name:"Пятёрочка"},
+ {id:"lenta",name:"Гипер Лента"},
+ {id:"dixy",name:"Дикси"},
+ {id:"chizhik",name:"Чижик"},
+ {id:"kuul-klever",name:"КуулКлевер"},
+ {id:"vkusvill",name:"ВкусВилл"},
+ {id:"perekrestok",name:"Перекрёсток"}
 ];
-const edadealRetailers="https://edadeal.ru/moskva/retailers/";
 const promoMoney=value=>priceText(value)+" ₽";
 function promotionCashback(name,category,storeId,onDate){
  const month=onDate.slice(0,7);
@@ -1601,44 +1600,22 @@ function promotionEntry(name,category,store,prices,start,end){
  const net=estimate?'<small><strong>≈ '+e(promoMoney(estimate.net))+' после кэшбэка</strong> · '+e(estimate.rule.program||"по условиям программы")+'</small>':"";
  return '<li><b>'+e(store.name)+'</b>'+priceLine+loyalty+net+'</li>';
 }
-function shopPromotions(storeId=""){
- const selectedDay=shopDay(),todayHere=isoAtZone("Europe/Moscow");
- const start=selectedDay||[week,todayHere].sort().at(-1),end=selectedDay||shift(week,6);
- const stores=promotionStores.filter(store=>!storeId||store.id===storeId);
- const matchedStoreIds=new Set(promotionStores.map(store=>store.id));
- const offers=shoppingContext.offers.filter(row=>norm(row.store)!=="лента"||row.storeFormat==="hypermarket");
- const prices=priceLookup(offers,shoppingContext.stores.filter(store=>matchedStoreIds.has(store.id)));
- const items=[
-  ...shoppingRows(active(),selectedDay).filter(item=>item.buy>0).map(item=>({name:nameOf(item.id),category:foods[item.id]?.[1]})),
-  ...extraShoppingFor(selectedDay).filter(item=>!item.atHome)
- ];
- const unique=[...new Map(items.map(item=>[norm(item.name),item])).values()];
- const cards=[], searches=[];
- for(const {name,category} of unique){
-  const rows=start<=end&&end>=todayHere?stores.map(store=>promotionEntry(name,category,store,prices,start,end)).join(""):"";
-  const link='<a href="https://edadeal.ru/moskva/offers/search?keywords='+e(encodeURIComponent(name))+'" target="_blank" rel="noopener noreferrer">Найти '+e(name)+' в Едадиле</a>';
-  const deal=extraPurchaseOffer(name,prices);
-  const comparison=start<=end&&end>=todayHere&&deal&&!deal.archived&&(!storeId||deal.store.id===storeId)?priceAdvice(deal):"";
-  if(rows||comparison)cards.push('<section class="panel shop"><h3>'+e(name)+'</h3>'+comparison+(rows?'<div class="price-references"><ul>'+rows+'</ul></div>':'')+link+'</section>');
-  else searches.push('<li>'+link+'</li>');
- }
- const filter='<label>Магазин <select id="promo-store">'+option("", "Все семь магазинов",storeId)+
-  promotionStores.map(store=>option(store.id,store.name,storeId)).join("")+'</select></label>';
- const sources='<details><summary>Каталоги магазинов в Едадиле</summary><ul>'+stores.map(store=>
-  '<li><a href="'+edadealRetailers+store.slug+'" target="_blank" rel="noopener noreferrer">'+e(store.name)+'</a></li>').join("")+'</ul></details>';
- modal={kind:"shop-promotions"};
- show('<h2>Акции и кэшбэк</h2><p class="muted">'+(selectedDay?e(priceDate(selectedDay)):e(titleRange()))+
-  ' · проверенные вручную цены и условия кэшбэка</p>'+filter+
-  (cards.length?'<div class="shopgrid">'+cards.join("")+'</div>':'<p>Для этих покупок пока нет подтверждённых скидок или кэшбэка.</p>')+
-  (searches.length?'<details><summary>Проверить остальные покупки в Едадиле · '+searches.length+'</summary><ul>'+searches.join("")+'</ul></details>':"")+sources,true);
+function promotionDetails(name,category,prices,when){
+ const todayHere=isoAtZone("Europe/Moscow");
+ const start=when||[week,todayHere].sort().at(-1);
+ const end=when||shift(week,6);
+ if(start>end||end<todayHere)return "";
+ const stores=promotionStores.filter(store=>!shopStore||store.id===shopStore);
+ const rows=stores.map(store=>promotionEntry(name,category,store,prices,start,end)).join("");
+ return rows?'<details class="price-references shop-promotions"><summary>Акции</summary><ul>'+rows+'</ul></details>':"";
 }
 function shopPage(){
  const plan=active(), selectedDay=shopDay();
- const {all,main,unassigned,extras,unassignedExtras}=groceryChoices(plan,selectedDay);
+ const {all,main,unassigned,extras,unassignedExtras,prices}=groceryChoices(plan,selectedDay);
  const dishes=shopGrouping==='dishes'?dishShopping(plan,selectedDay,all):[];
  const period=selectedDay?dateText(selectedDay,{day:'numeric',month:'long',weekday:'long'}):titleRange();
  const hidden=hiddenPurchases(selectedDay).size;
- const actions='<div class="heading-actions">'+btn("shop-promotions","Акции и кэшбэк","secondary")+btn("copy","Скопировать покупки")+
+ const actions='<div class="heading-actions">'+btn("copy","Скопировать покупки")+
    (hidden?btn("shop-show-hidden","Убранные товары · "+hidden):"")+
    '<a class="btn secondary" href="'+dashGroceries+'">На дашборд</a></div>';
  const add=btn("add-extra-purchase",icon("plus")+'<span>Добавить</span>',"primary shop-fab",'aria-label="Добавить продукт"');
@@ -1651,9 +1628,9 @@ function shopPage(){
  const reload=shoppingContext.status==='error'?btn('shop-retry','Обновить','quiet'):'';
  const missing=main.concat(unassigned).filter(item=>item.buy>0).length+extras.concat(unassignedExtras).filter(item=>!item.atHome).length;
  const summary=missing?'Купить · '+missing+' поз.':main.length||unassigned.length||extras.length||unassignedExtras.length?'Всё есть дома':shopStore?'На этот магазин пока ничего не назначено':'На этот период список покупок пуст';
- const loose=unassigned.length||unassignedExtras.length?'<section class="unassigned"><h2>Покупки без магазина</h2>'+scopedShoppingMarkup(unassigned,dishes,unassignedExtras,selectedDay)+'</section>':'';
+ const loose=unassigned.length||unassignedExtras.length?'<section class="unassigned"><h2>Покупки без магазина</h2>'+scopedShoppingMarkup(unassigned,dishes,unassignedExtras,selectedDay,prices)+'</section>':'';
  return header('Список покупок',e(period),actions)+controls+(status?'<p class="shop-summary">'+status+reload+'</p>':'')+
-   '<p class="shop-summary" role="status">'+summary+'</p>'+scopedShoppingMarkup(main,dishes,extras,selectedDay)+loose+
+   '<p class="shop-summary" role="status">'+summary+'</p>'+scopedShoppingMarkup(main,dishes,extras,selectedDay,prices)+loose+
    '<p class="muted">Галочка означает, что продукт есть дома. Точный остаток можно указать в разделе «Что дома».</p>'+add;
 }
 function copyShopping(){
@@ -2163,7 +2140,6 @@ document.addEventListener("click",async event=>{
   case "shop-scope": shopScope=value;render();break;
   case "shop-grouping": shopGrouping=value;render();break;
   case "shop-retry": await loadShoppingContext(true);break;
-  case "shop-promotions": shopPromotions(promotionStores.some(store=>store.id===shopStore)?shopStore:"");break;
   case "add-extra-purchase": extraPurchaseModal();break;
   case "edit-extra-purchase": extraPurchaseModal(id);break;
   case "shop-remove": shoppingDeleteModal(id,when||null);break;
@@ -2252,7 +2228,6 @@ document.addEventListener("change",async event=>{
  const input=event.target;
  if(input.id==="person"){person=Number(input.value);render();}
  if(input.id==="shop-day"){day=input.value;render();document.querySelector("#shop-day")?.focus();}
- if(input.id==="promo-store"){shopPromotions(input.value);dialog.querySelector("#promo-store")?.focus();return;}
  if(input.id==='shop-store'){
   shopStore=input.value;
   history.replaceState(null,'',location.pathname+location.search+(shopStore?'#shop?store='+encodeURIComponent(shopStore):'#shop'));
