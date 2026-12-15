@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-24h2AEtadidRIzcgAN9QSsW71+nSvEEaAJrk2jVxf6I='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-O/RmNWuQiFNjGw9xTokxJzi0aoMU2QbY2kJQjmS7KCE='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
 <style>
@@ -1207,7 +1207,8 @@ async function loadShoppingContext(reload=false){
 const priceUnits=["кг","л","шт"];
 const priceNameAliases=new Map([
  ["банан","бананы"],["банан на вес","бананы"],["банан вес","бананы"],["бананы вес","бананы"],["бананы на вес","бананы"],
- ["йогурты","йогурт"],["сосиска","сосиски"],["колбасы","колбаса"]
+ ["йогурты","йогурт"],["сосиска","сосиски"],["колбасы","колбаса"],
+ ["молоко село зеленое пастеризованное 3.2%","молоко село зеленое 3.2%"]
 ]);
 function priceProductName(value,unit){
  let title=norm(value).replace(/\s*·\s*(кг|л|шт)$/u,"").replace(/(\d),(\d)/g,"$1.$2");
@@ -1271,14 +1272,16 @@ function extraPurchaseOffer(name,prices){
 const priceReferencePatterns=new Map([
  ["йогурт",/йогурт|actimel|актимел/],["туалетная бумага",/туалетн.*бумаг|бумаг.*туалетн/],
  ["бумага туалетная",/туалетн.*бумаг|бумаг.*туалетн/],["сосиски",/сосиск|сардельк/],["колбаса",/колбас/],
- ["яйца",/яйц/],["мандарины",/мандарин/]
+ ["яйца",/яйц/],["мандарины",/мандарин/],
+ ["молоко",/^молоко(?:\s|$)(?!.*(?:сухое|сгущ|растительн|кокосов|овсяное|соевое|миндальн|шоколадн))/]
 ]);
-function observedPrices(name,prices){
+function observedPrices(name,prices,storeId=""){
+ const records=storeId?prices.records.filter(row=>row.store.id===storeId):prices.records;
  const keys=new Set(priceUnits.map(unit=>priceIdentity(priceProductName(name,unit),unit)));
  const food=foodKey(name);
  const pattern=priceReferencePatterns.get(priceProductName(name,""));
- const exact=prices.records.filter(row=>keys.has(row.key)||row.item===food);
- const matches=exact.length?exact:pattern?prices.records.filter(row=>pattern.test(norm(row.label))):[];
+ const exact=records.filter(row=>keys.has(row.key)||row.item===food);
+ const matches=exact.length?exact:pattern?records.filter(row=>pattern.test(norm(row.label))):[];
  const seen=new Set();
  return matches.filter(row=>{
   if(seen.has(row.store.id))return false;
@@ -1296,9 +1299,9 @@ function priceAdvice(deal){
   ' · дешевле на '+Math.round(deal.percent)+'%<br><span class="muted">'+e(priceDate(deal.day))+' · '+
   e(deal.comparedStore)+' '+e(priceText(deal.comparedPrice))+unit+' · '+e(priceDate(deal.comparedDay))+'</span></small>';
 }
-function priceReferences(records){
+function priceReferences(records,expanded=false){
  if(!records?.length)return "";
- return '<details class="price-references"><summary>Цены из сервиса</summary><ul>'+records.map(row=>{
+ return '<details class="price-references"'+(expanded?' open':'')+'><summary>Цены из сервиса</summary><ul>'+records.map(row=>{
   const pack=row.unit==="кг"&&row.quantity<1?priceText(row.quantity*1000)+" г":
    row.unit==="л"&&row.quantity<1?priceText(row.quantity*1000)+" мл":priceText(row.quantity)+" "+row.unit;
   const price=row.quantity===1?priceText(row.total)+" ₽/"+row.unit:priceText(row.total)+" ₽ за "+pack;
@@ -1412,15 +1415,16 @@ function favoriteStoreModal(id,category,month){
 function groceryChoices(plan,selectedDay,filter=shopStore){
  const assigned=storeAssignments();
  const prices=priceLookup(shoppingContext.offers||[],shoppingContext.stores);
+ const references=(name,deal)=>!filter&&deal?[]:observedPrices(name,prices,filter);
  const all=shoppingRows(plan,selectedDay).map(item=>{const deal=prices.byFood.get(item.id);
-  return {...item,deal,records:deal?[]:observedPrices(nameOf(item.id),prices),favorites:favoriteStoresFor(nameOf(item.id)),
+  return {...item,deal,records:references(nameOf(item.id),deal),favorites:favoriteStoresFor(nameOf(item.id)),
    store:assigned.has(item.id)?assigned.get(item.id):deal&&!deal.archived?deal.store.id:""};});
  const main=filter?all.filter(item=>item.store===filter):all;
  const unassigned=filter?all.filter(item=>!item.store):[];
  const extras=extraShoppingFor(selectedDay).map(item=>{
   const deal=extraPurchaseOffer(item.name,prices);
   return {...item,category:item.category||shoppingCategoryFor(item.name),deal,favorites:favoriteStoresFor(item.name,item.category),
-   records:deal?[]:observedPrices(item.name,prices),store:deal&&!deal.archived?deal.store.id:""};
+   records:references(item.name,deal),store:deal&&!deal.archived?deal.store.id:""};
  });
  return {all,main,unassigned,extras:filter?extras.filter(item=>item.store===filter):extras,
   unassignedExtras:filter?extras.filter(item=>!item.store):[]};
@@ -1459,7 +1463,7 @@ function shoppingItem(item, occurrence='product', when=shopDay()||""){
  const hint=atHome?'Есть дома · нужно '+ingredientAmount(id,need):batchCovered?'Нужно '+ingredientAmount(id,need)+' · запас учтён':'Купить '+ingredientAmount(id,buy);
  return '<div class="shop-item"><div class="shopping-line"><label class="shoprow"><input type="checkbox" '+attr('have',id)+' '+attr('shop-anchor',occurrence+'|'+id)+(atHome?' checked':'')+' aria-label="Есть дома '+e(name)+'"><span>'+e(name)+'<small>'+e(hint)+'</small></span></label>'+
    '<div class="shopping-actions">'+shopRowAction("shop-remove","trash",id,name,"Убрать из покупок",when)+'</div></div>'+
-   favoriteStoreMarkup(favorites)+(buy?(priceAdvice(deal)||priceReferences(records)):'')+'</div>';
+   favoriteStoreMarkup(favorites)+(buy?priceAdvice(deal)+priceReferences(records,!!shopStore):'')+'</div>';
 }
 function scopedShoppingMarkup(items,dishes,extras,selectedDay){
  if(!items.length&&!extras.length)return "";
@@ -1492,7 +1496,7 @@ function extraShoppingItem(item,selectedDay,showCategory){
   ' aria-label="Есть дома '+e(item.name)+'"><span>'+e(item.name)+(details?'<small>'+e(details)+'</small>':"")+'</span></label>'+
   '<div class="shopping-actions">'+shopRowAction("edit-extra-purchase","edit",item.id,item.name,"Изменить")+
   shopRowAction("shop-remove-extra","trash",item.id,item.name,"Удалить")+'</div>'+favoriteStoreMarkup(item.favorites)+
-  (item.atHome?"":priceAdvice(item.deal)||priceReferences(item.records))+'</div>';
+  (item.atHome?"":priceAdvice(item.deal)+priceReferences(item.records,!!shopStore))+'</div>';
 }
 const autoCategoryLabel=name=>name.trim()?"Автоматически · "+shoppingCategoryFor(name):"Автоматически";
 function extraPurchaseModal(id){
