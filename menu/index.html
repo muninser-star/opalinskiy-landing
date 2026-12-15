@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-lpw1M5uSpGkjr4qx3k8PrDQL6ViBGaBe1xr7UkFZuj4='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-74YgQGfrJKCCODCjPDMtyMHyPldI+B4RepduJBI+pvc='; style-src 'unsafe-inline'; img-src 'self' https: data:; manifest-src 'self'; worker-src 'self'; connect-src https://cuhplpukqhdfutcymtmv.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f6f7f0"><title>Семейное меню</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
 <style>
@@ -1217,6 +1217,14 @@ function priceProductName(value,unit){
  return priceNameAliases.get(title)||title;
 }
 const priceIdentity=(title,unit)=>title.split(" ").sort().join(" ")+"|"+unit;
+const purchasesName=value=>typeof value==="string"?norm(value).slice(0,200):"";
+function safePriceSource(value){
+ if(typeof value!=="string"||value.length>1000)return "";
+ try{
+  const url=new URL(value);
+  return url.protocol==="https:"&&!url.username&&!url.password?url.href:"";
+ }catch{return "";}
+}
 function priceLookup(offers, stores){
  const names=new Map(stores.map(store=>[norm(store.name),store]));
  const groups=new Map();
@@ -1239,16 +1247,17 @@ function priceLookup(offers, stores){
   if(!previous||row.observedOn>previous.day){
    const conditions=purchaseText(row.conditions,180);
    const regular=Number(row.regularPrice);
-   group.offers.set(store.id,{store,price,total,quantity,validUntil:row.validUntil||"",regular:Number.isFinite(regular)&&regular>total?regular:null,day:row.observedOn,unit:row.unit,key,
+   const validFrom=typeof row.validFrom==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(row.validFrom)?row.validFrom:"";
+   group.offers.set(store.id,{store,price,total,quantity,validFrom,validUntil:row.validUntil||"",matchName:purchasesName(row.matchName),sourceUrl:safePriceSource(row.sourceUrl),storeFormat:row.storeFormat==="hypermarket"?"hypermarket":"",regular:Number.isFinite(regular)&&regular>total?regular:null,day:row.observedOn,unit:row.unit,key,
     label:row.productKey.replace(/\s*·\s*(кг|л|шт)$/u,""),conditions,unclear:!!row.conditionsUnclear,
-    fresh:row.observedOn>=cutoff&&(!row.validUntil||row.validUntil>=todayAtZone)});
+    fresh:row.observedOn>=cutoff&&(!validFrom||validFrom<=todayAtZone)&&(!row.validUntil||row.validUntil>=todayAtZone)});
   }
  }
  const byFood=new Map(), byName=new Map(), records=[];
  for(const [key,{item,offers}] of groups){
   const entries=[...offers.values()];
   records.push(...entries.map(entry=>({...entry,item})));
-  const eligible=entries.filter(row=>!row.unclear&&!row.conditions);
+  const eligible=entries.filter(row=>!row.unclear&&!row.conditions&&(!row.validFrom||row.validFrom<=todayAtZone));
   const fresh=eligible.filter(row=>row.fresh);
   const [best,runnerUp]=(fresh.length>=2?fresh:eligible).sort((a,b)=>a.price-b.price);
   if(!runnerUp)continue;
@@ -1276,12 +1285,12 @@ const priceReferencePatterns=new Map([
  ["яйца",/яйц/],["мандарины",/мандарин/],
  ["молоко",/^молоко(?:\s|$)(?!.*(?:сухое|сгущ|растительн|кокосов|овсяное|соевое|миндальн|шоколадн))/]
 ]);
-function observedPrices(name,prices,storeId=""){
- const records=storeId?prices.records.filter(row=>row.store.id===storeId):prices.records;
+function observedPrices(name,prices,storeId="",include=()=>true){
+ const records=prices.records.filter(row=>(!storeId||row.store.id===storeId)&&include(row));
  const keys=new Set(priceUnits.map(unit=>priceIdentity(priceProductName(name,unit),unit)));
  const food=foodKey(name);
  const pattern=priceReferencePatterns.get(priceProductName(name,""));
- const exact=records.filter(row=>keys.has(row.key)||row.item===food);
+ const exact=records.filter(row=>keys.has(row.key)||row.item===food||row.matchName===norm(name));
  const matches=exact.length?exact:pattern?records.filter(row=>pattern.test(norm(row.label))):[];
  const seen=new Set();
  return matches.filter(row=>{
@@ -1575,13 +1584,17 @@ function bestCashbackEstimate(price,rules){
 }
 function promotionEntry(name,category,store,prices,start,end){
  // "Лента" in Dash does not establish that a shelf price applies to the hypermarket format.
- const available=observedPrices(name,prices,store.id).find(row=>row.fresh&&(!row.validUntil||row.validUntil>=end));
- const price=store.id==="lenta"?null:available;
+ const applies=row=>row.fresh&&(!row.validFrom||row.validFrom<=end)&&(!row.validUntil||row.validUntil>=start)&&
+  (store.id!=="lenta"||row.storeFormat==="hypermarket");
+ const price=observedPrices(name,prices,store.id,row=>applies(row)&&row.regular)[0]||
+  observedPrices(name,prices,store.id,applies)[0];
  const rules=promotionCashback(name,category,store.id,start).filter(rule=>(price||rule.category!==null)&&(rule.month==="*"||rule.month===end.slice(0,7)));
  if(!rules.length&&!price?.regular)return "";
  const conditions=price?.conditions?' · '+e(price.conditions):'';
+ const period=price?.validUntil?(price.validFrom?priceDate(price.validFrom)+" – "+priceDate(price.validUntil):"до "+priceDate(price.validUntil)):price?priceDate(price.day):"";
+ const sourceLink=price?.sourceUrl?' <a href="'+e(price.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Источник</a>':"";
  const priceLine=price?'<small>'+e(price.label)+' · к оплате '+e(promoMoney(price.total))+' за '+e(priceText(price.quantity)+' '+price.unit)+
-  (price.regular?' · было '+e(promoMoney(price.regular)):'')+' · '+e(priceDate(price.day))+conditions+'</small>':"";
+  (price.regular?' · было '+e(promoMoney(price.regular)):'')+' · '+e(period)+conditions+sourceLink+'</small>':"";
  const loyalty=rules.map(rule=>'<small>Кэшбэк '+e(priceText(rule.pct))+'%'+
   (rule.reward?' · '+e(rule.reward):'')+(rule.program?' · '+e(rule.program):'')+(rule.conditions?' · '+e(rule.conditions):'')+'</small>').join("");
  const estimate=bestCashbackEstimate(price,rules);
@@ -1592,8 +1605,9 @@ function shopPromotions(storeId=""){
  const selectedDay=shopDay(),todayHere=isoAtZone("Europe/Moscow");
  const start=selectedDay||[week,todayHere].sort().at(-1),end=selectedDay||shift(week,6);
  const stores=promotionStores.filter(store=>!storeId||store.id===storeId);
- const matchedStoreIds=new Set(promotionStores.filter(store=>store.id!=="lenta").map(store=>store.id));
- const prices=priceLookup(shoppingContext.offers,shoppingContext.stores.filter(store=>matchedStoreIds.has(store.id)));
+ const matchedStoreIds=new Set(promotionStores.map(store=>store.id));
+ const offers=shoppingContext.offers.filter(row=>norm(row.store)!=="лента"||row.storeFormat==="hypermarket");
+ const prices=priceLookup(offers,shoppingContext.stores.filter(store=>matchedStoreIds.has(store.id)));
  const items=[
   ...shoppingRows(active(),selectedDay).filter(item=>item.buy>0).map(item=>({name:nameOf(item.id),category:foods[item.id]?.[1]})),
   ...extraShoppingFor(selectedDay).filter(item=>!item.atHome)
@@ -1614,7 +1628,7 @@ function shopPromotions(storeId=""){
   '<li><a href="'+edadealRetailers+store.slug+'" target="_blank" rel="noopener noreferrer">'+e(store.name)+'</a></li>').join("")+'</ul></details>';
  modal={kind:"shop-promotions"};
  show('<h2>Акции и кэшбэк</h2><p class="muted">'+(selectedDay?e(priceDate(selectedDay)):e(titleRange()))+
-  ' · сохранённые ценники и программы кэшбэка</p>'+filter+
+  ' · проверенные вручную цены и условия кэшбэка</p>'+filter+
   (cards.length?'<div class="shopgrid">'+cards.join("")+'</div>':'<p>Для этих покупок пока нет подтверждённых скидок или кэшбэка.</p>')+
   (searches.length?'<details><summary>Проверить остальные покупки в Едадиле · '+searches.length+'</summary><ul>'+searches.join("")+'</ul></details>':"")+sources,true);
 }
